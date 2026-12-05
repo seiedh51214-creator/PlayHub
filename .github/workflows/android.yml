@@ -35,6 +35,9 @@ jobs:
           grep -q "UnoGameScreen" extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/MainActivity.kt
           echo "Verified updated UNO source archive."
 
+      - name: Apply UNO visual upgrade
+        run: python PlayHub-Updates/upgrade_uno_visuals.py
+
       - name: Build APK
         run: |
           cd extracted/PlayHub-Native-Android
