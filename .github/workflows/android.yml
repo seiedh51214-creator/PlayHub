@@ -26,10 +26,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Extract project
+      - name: Verify and extract updated project
         run: |
+          test -s PlayHub-Native-Android-Updated.zip
           mkdir extracted
-          unzip -q PlayHub-Native-Android-Source.zip -d extracted
+          unzip -q PlayHub-Native-Android-Updated.zip -d extracted
+          test -s extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/UnoGame.kt
+          grep -q "UnoGameScreen" extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/MainActivity.kt
+          echo "Verified updated UNO source archive."
 
       - name: Build APK
         run: |
