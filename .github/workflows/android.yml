@@ -28,9 +28,9 @@ jobs:
 
       - name: Verify and extract updated project
         run: |
-          test -s PlayHub-Native-Android-Updated.zip
+          test -s PlayHub-New.zip
           mkdir extracted
-          unzip -q PlayHub-Native-Android-Updated.zip -d extracted
+          unzip -q PlayHub-New.zip -d extracted
           test -s extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/UnoGame.kt
           grep -q "UnoGameScreen" extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/MainActivity.kt
           echo "Verified updated UNO source archive."
