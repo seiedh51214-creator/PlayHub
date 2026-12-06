@@ -28,15 +28,12 @@ jobs:
 
       - name: Verify and extract updated project
         run: |
-          test -s PlayHub-New.zip
+          test -s PlayHub-Visual-Upgrade-Source.zip
           mkdir extracted
-          unzip -q PlayHub-New.zip -d extracted
+          unzip -q PlayHub-Visual-Upgrade-Source.zip -d extracted
           test -s extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/UnoGame.kt
           grep -q "UnoGameScreen" extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/MainActivity.kt
           echo "Verified updated UNO source archive."
-
-      - name: Apply UNO visual upgrade
-        run: python PlayHub-Updates/upgrade_uno_visuals.py
 
       - name: Build APK
         run: |
