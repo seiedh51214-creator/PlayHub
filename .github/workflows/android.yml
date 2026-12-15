@@ -79,6 +79,11 @@ jobs:
         run: |
           sed -i 's/mutableStateSetOf<String>()/mutableStateListOf<String>()/' extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/ChessGame.kt
 
+      - name: Install and test Chess and UNO rule engines
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+
       - name: Test live Cloudflare API, D1, rooms and WebSocket tickets
         run: |
           node --input-type=module <<'JS'
