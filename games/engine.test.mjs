@@ -83,11 +83,11 @@ test("UNO validates player count, identity and input types", () => {
 });
 test("UNO matches by color, number or symbol and rejects unrelated cards", () => {
   const g = controlledUno();
-  g.hands.a = [card("blue","5"), card("yellow","8"), card("green","skip")];
+  g.hands.a = [card("blue","4"), card("yellow","8"), card("green","skip")];
   assert.equal(unoAction(g, "a", { type: "play", index: 0 }).error, "illegal_card");
   assert.equal(unoAction(g, "a", { type: "play", index: 1 }).error, "illegal_card");
   assert.equal(unoAction(g, "a", { type: "play", index: 2 }).error, "illegal_card");
-  g.hands.a = [card("blue","5"), card("green","5"), card("yellow","skip")];
+  g.hands.a = [card("blue","5"), card("green","5"), card("red","skip")];
   assert.equal(unoAction(g, "a", { type: "play", index: 0 }).ok, true);
 });
 test("UNO requires a selected color for wild cards", () => {
