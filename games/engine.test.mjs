@@ -70,7 +70,22 @@ test("UNO deck composition is the standard 108 cards", () => {
   assert.equal(g.hands.a.length, 7);
   assert.equal(g.hands.b.length, 7);
   assert.equal(g.drawPile.length + g.discard.length + g.hands.a.length + g.hands.b.length, 108);
-  assert.ok(["0","1","2","3","4","5","6","7","8","9"].includes(g.discard[0].type));
+  const counts = new Map();
+  for (const zone of [...Object.values(g.hands).flat(), ...g.drawPile, ...g.discard]) {
+    const key = `${zone.color ?? "wild"}:${zone.type}`;
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  assert.equal(counts.get("red:0"), 1);
+  assert.equal(counts.get("yellow:0"), 1);
+  assert.equal(counts.get("green:0"), 1);
+  assert.equal(counts.get("blue:0"), 1);
+  for (const color of UNO_COLORS) {
+    for (const type of ["1","2","3","4","5","6","7","8","9","skip","reverse","draw2"]) {
+      assert.equal(counts.get(`${color}:${type}`), 2);
+    }
+  }
+  assert.equal(counts.get("wild:wild"), 4);
+  assert.equal(counts.get("wild:wild4"), 4);
 });
 test("UNO validates player count, identity and input types", () => {
   assert.throws(() => createUnoGame(["a"]));
