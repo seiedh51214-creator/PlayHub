@@ -1,14 +1,235 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {Chess} from "chess.js";
-import {createChessGame,applyChessMove,createUnoGame,unoLegalMoves,unoAction} from "./engine.mjs";
+import { Chess } from "chess.js";
+import {
+  createChessGame, applyChessMove, createUnoGame, unoLegalMoves, unoAction,
+  UNO_COLORS, UNO_CARD_TYPES
+} from "./engine.mjs";
 
-test("Chess starts with standard position and white to move",()=>{const c=createChessGame();assert.equal(c.snapshot().turn,"w");assert.equal(c.game.board().flat().filter(Boolean).length,32)});
-test("Chess accepts legal move and rejects illegal move without state mutation",()=>{const c=new Chess(),before=c.fen();assert.equal(applyChessMove(c,{from:"e2",to:"e4"}).ok,true);const after=c.fen();assert.equal(applyChessMove(c,{from:"e7",to:"e5"}).ok,true);const stable=c.fen();assert.equal(applyChessMove(c,{from:"e1",to:"e5"}).ok,false);assert.equal(c.fen(),stable);assert.notEqual(after,before)});
-test("Chess detects checkmate and stalemate",()=>{const mate=new Chess();for(const m of ["f3","e5","g4","Qh4#"])mate.move(m);assert.equal(mate.isCheckmate(),true);const stale=new Chess("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1");assert.equal(stale.isStalemate(),true)});
-test("Chess handles castling, en passant and promotion",()=>{const castle=new Chess("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");assert.ok(castle.move("O-O"));const ep=new Chess("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");assert.ok(ep.move("exd6"));const promo=new Chess("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");assert.equal(promo.move({from:"a7",to:"a8",promotion:"n"}).promotion,"n")});
-test("UNO deals seven cards and enforces turn order",()=>{const g=createUnoGame(["a","b"]);assert.equal(g.hands.a.length,7);assert.equal(g.hands.b.length,7);assert.equal(unoAction(g,"b",{type:"draw"}).error,"out_of_turn")});
-test("UNO allows drawing once per turn and rejects a second draw",()=>{const g=createUnoGame(["a","b"]);assert.equal(unoAction(g,"a",{type:"draw"}).ok,true);if(g.current===0)assert.equal(unoAction(g,"a",{type:"draw"}).error,"already_drew")});
-test("UNO only accepts a legal card and requires a color for wild",()=>{const g=createUnoGame(["a","b"]);const wild=g.hands.a.findIndex(c=>c.type==="wild");if(wild>=0){assert.equal(unoAction(g,"a",{type:"play",index:wild}).error,"choose_color");assert.equal(unoAction(g,"a",{type:"play",index:wild,color:"red"}).ok,true)}});
-test("UNO reverse changes direction and two-player reverse skips opponent",()=>{const g=createUnoGame(["a","b"]);g.hands.a=[{color:g.color,type:"reverse"}];assert.equal(unoAction(g,"a",{type:"play",index:0}).ok,true);assert.equal(g.current,0);assert.equal(g.direction,-1)});
-test("UNO rejects invalid player count",()=>{assert.throws(()=>createUnoGame(["a"]))});
+const card = (color, type) => ({ color, type });
+function controlledUno() {
+  const g = createUnoGame(["a", "b", "c"]);
+  g.hands = { a: [], b: [], c: [] };
+  g.drawPile = Array.from({ length: 30 }, () => card("yellow", "1"));
+  g.discard = [card("red", "5")];
+  g.color = "red";
+  g.current = 0;
+  g.direction = 1;
+  g.pending = null;
+  g.unoPending = null;
+  g.winner = null;
+  g.drawn = null;
+  return g;
+}
+
+test("Chess starts in the standard position and exposes a complete snapshot", () => {
+  const c = createChessGame();
+  assert.equal(c.snapshot().turn, "w");
+  assert.equal(c.game.board().flat().filter(Boolean).length, 32);
+  assert.equal(c.snapshot().fen, c.game.fen());
+});
+test("Chess accepts legal moves and invalid moves do not mutate state", () => {
+  const c = new Chess();
+  assert.equal(applyChessMove(c, { from: "e2", to: "e4" }).ok, true);
+  assert.equal(applyChessMove(c, { from: "e7", to: "e5" }).ok, true);
+  const stable = c.fen();
+  assert.equal(applyChessMove(c, { from: "e1", to: "e5" }).error, "illegal_move");
+  assert.equal(c.fen(), stable);
+  assert.equal(applyChessMove({}, {}).error, "invalid_game");
+});
+test("Chess detects checkmate and stalemate", () => {
+  const mate = new Chess();
+  for (const move of ["f3", "e5", "g4", "Qh4#"]) mate.move(move);
+  assert.equal(mate.isCheckmate(), true);
+  const stale = new Chess("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1");
+  assert.equal(stale.isStalemate(), true);
+});
+test("Chess handles castling, en passant and all promotion choices", () => {
+  const castle = new Chess("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
+  assert.ok(castle.move("O-O"));
+  const ep = new Chess("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1");
+  assert.ok(ep.move("exd6"));
+  for (const promotion of ["q", "r", "b", "n"]) {
+    const p = new Chess("4k3/P7/8/8/8/8/8/4K3 w - - 0 1");
+    assert.equal(p.move({ from: "a7", to: "a8", promotion }).promotion, promotion);
+  }
+});
+test("Chess detects insufficient material, repetition and fifty-move draw", () => {
+  const material = new Chess("8/8/8/8/8/8/4K3/6k1 w - - 0 1");
+  assert.equal(material.isInsufficientMaterial(), true);
+  const repetition = new Chess();
+  for (const move of ["Nf3","Nf6","Ng1","Ng8","Nf3","Nf6","Ng1","Ng8"]) repetition.move(move);
+  assert.equal(repetition.isThreefoldRepetition(), true);
+  const fifty = new Chess("8/8/8/8/8/8/4K3/6k1 w - - 100 51");
+  assert.equal(fifty.isDrawByFiftyMoves(), true);
+});
+test("UNO deck composition is the standard 108 cards", () => {
+  assert.deepEqual(UNO_COLORS, ["red", "yellow", "green", "blue"]);
+  assert.equal(UNO_CARD_TYPES.length, 15);
+  const g = createUnoGame(["a", "b"]);
+  assert.equal(g.hands.a.length, 7);
+  assert.equal(g.hands.b.length, 7);
+  assert.equal(g.drawPile.length + g.discard.length + g.hands.a.length + g.hands.b.length, 108);
+  assert.ok(["0","1","2","3","4","5","6","7","8","9"].includes(g.discard[0].type));
+});
+test("UNO validates player count, identity and input types", () => {
+  assert.throws(() => createUnoGame(["a"]));
+  assert.throws(() => createUnoGame(["a","a"]));
+  assert.throws(() => createUnoGame(["a", 2]));
+  const g = controlledUno();
+  assert.equal(unoAction(g, "missing", { type: "draw" }).error, "unknown_player");
+  assert.equal(unoAction(g, "a", null).error, "invalid_action");
+  assert.equal(unoAction(g, "b", { type: "draw" }).error, "out_of_turn");
+});
+test("UNO matches by color, number or symbol and rejects unrelated cards", () => {
+  const g = controlledUno();
+  g.hands.a = [card("blue","5"), card("yellow","8"), card("green","skip")];
+  assert.equal(unoAction(g, "a", { type: "play", index: 0 }).error, "illegal_card");
+  assert.equal(unoAction(g, "a", { type: "play", index: 1 }).error, "illegal_card");
+  assert.equal(unoAction(g, "a", { type: "play", index: 2 }).error, "illegal_card");
+  g.hands.a = [card("blue","5"), card("green","5"), card("yellow","skip")];
+  assert.equal(unoAction(g, "a", { type: "play", index: 0 }).ok, true);
+});
+test("UNO requires a selected color for wild cards", () => {
+  const g = controlledUno();
+  g.hands.a = [card(null, "wild"), card("blue","2")];
+  assert.equal(unoAction(g, "a", { type: "play", index: 0 }).error, "choose_color");
+  assert.equal(unoAction(g, "a", { type: "play", index: 0, color: "purple" }).error, "choose_color");
+  assert.equal(unoAction(g, "a", { type: "play", index: 0, color: "green" }).ok, true);
+  assert.equal(g.color, "green");
+});
+test("UNO draw is only allowed when no card is playable; drawn card can be played or passed", () => {
+  const g = controlledUno();
+  g.hands.a = [card("red","1"), card("blue","3")];
+  assert.equal(unoAction(g, "a", { type: "draw" }).error, "playable_card_available");
+  g.hands.a = [card("blue","3")];
+  g.drawPile = [card("red","8")];
+  assert.deepEqual(unoLegalMoves(g, "a"), [{ type: "draw" }]);
+  assert.equal(unoAction(g, "a", { type: "draw" }).playable, true);
+  assert.deepEqual(unoLegalMoves(g, "a"), [{ type: "play", index: 1 }, { type: "pass" }]);
+  assert.equal(unoAction(g, "a", { type: "play", index: 0 }).error, "must_play_drawn_card");
+  assert.equal(unoAction(g, "a", { type: "play", index: 1 }).ok, true);
+});
+test("UNO automatically ends turn after an unplayable draw and rejects a second draw", () => {
+  const g = controlledUno();
+  g.hands.a = [card("blue","3")];
+  g.drawPile = [card("yellow","8")];
+  assert.equal(unoAction(g, "a", { type: "draw" }).playable, false);
+  assert.equal(g.current, 1);
+  assert.equal(unoAction(g, "a", { type: "draw" }).error, "out_of_turn");
+});
+test("UNO pass is only available after a playable drawn card", () => {
+  const g = controlledUno();
+  g.hands.a = [card("blue","3")];
+  g.drawPile = [card("red","8")];
+  unoAction(g, "a", { type: "draw" });
+  assert.equal(unoAction(g, "a", { type: "pass" }).ok, true);
+  assert.equal(g.current, 1);
+});
+test("UNO reverse changes direction; in two-player games it skips the opponent", () => {
+  const g = controlledUno();
+  g.hands.a = [card("red","reverse"), card("blue","1")];
+  assert.equal(unoAction(g, "a", { type: "play", index: 0 }).ok, true);
+  assert.equal(g.direction, -1);
+  assert.equal(g.current, 0);
+});
+test("UNO skip skips exactly the next player", () => {
+  const g = controlledUno();
+  g.hands.a = [card("red","skip"), card("blue","1")];
+  unoAction(g, "a", { type: "play", index: 0 });
+  assert.equal(g.players[g.current], "c");
+});
+test("UNO Draw Two forces two cards and stacking is prohibited", () => {
+  const g = controlledUno();
+  g.hands.a = [card("red","draw2"), card("blue","1")];
+  unoAction(g, "a", { type: "play", index: 0 });
+  assert.equal(g.pending.kind, "draw");
+  assert.equal(unoAction(g, "b", { type: "play", index: 0 }).error, "stacking_not_allowed");
+  assert.equal(unoAction(g, "b", { type: "accept" }).drew, 2);
+  assert.equal(g.hands.b.length, 2);
+  assert.equal(g.players[g.current], "c");
+});
+test("UNO Wild Draw Four is illegal when the actor holds the current color", () => {
+  const g = controlledUno();
+  g.hands.a = [card(null,"wild4"), card("red","2"), card("blue","4")];
+  assert.equal(unoAction(g, "a", { type: "play", index: 0, color: "green" }).error, "wild4_illegal");
+  assert.equal(g.hands.a.length, 3);
+});
+test("UNO successful Wild Draw Four challenge penalizes the actor", () => {
+  const g = controlledUno();
+  g.hands.a = [card(null,"wild4"), card("red","2"), card("blue","4")];
+  unoAction(g, "a", { type: "play", index: 0, color: "green" });
+  assert.equal(g.pending.illegal, true);
+  const before = g.hands.a.length;
+  assert.equal(unoAction(g, "b", { type: "challenge" }).challenge, "successful");
+  assert.equal(g.hands.a.length, before + 4);
+  assert.equal(g.players[g.current], "a");
+});
+test("UNO failed Wild Draw Four challenge makes challenger draw six and lose turn", () => {
+  const g = controlledUno();
+  g.hands.a = [card(null,"wild4"), card("blue","2"), card("yellow","4")];
+  unoAction(g, "a", { type: "play", index: 0, color: "green" });
+  assert.equal(g.pending.illegal, false);
+  assert.equal(unoAction(g, "b", { type: "challenge" }).challenge, "failed");
+  assert.equal(g.hands.b.length, 6);
+  assert.equal(g.players[g.current], "c");
+});
+test("UNO accepting Wild Draw Four draws four and loses turn", () => {
+  const g = controlledUno();
+  g.hands.a = [card(null,"wild4"), card("blue","2")];
+  unoAction(g, "a", { type: "play", index: 0, color: "green" });
+  assert.equal(unoAction(g, "b", { type: "accept" }).drew, 4);
+  assert.equal(g.hands.b.length, 4);
+  assert.equal(g.players[g.current], "c");
+});
+test("UNO declaration can be made out of turn; another player can catch before acting", () => {
+  const declared = controlledUno();
+  declared.hands.a = [card("red","5"), card("blue","1")];
+  unoAction(declared, "a", { type: "play", index: 0 });
+  assert.equal(declared.unoPending, "a");
+  assert.equal(unoAction(declared, "a", { type: "callUno" }).ok, true);
+
+  const caught = controlledUno();
+  caught.hands.a = [card("red","5"), card("blue","1")];
+  unoAction(caught, "a", { type: "play", index: 0 });
+  assert.equal(unoAction(caught, "b", { type: "catchUno" }).ok, true);
+  assert.equal(caught.hands.a.length, 3);
+  assert.equal(caught.unoPending, null);
+});
+test("UNO missed declaration window expires when next player acts", () => {
+  const g = controlledUno();
+  g.hands.a = [card("red","5"), card("blue","1")];
+  unoAction(g, "a", { type: "play", index: 0 });
+  g.hands.b = [card("red","7")];
+  unoAction(g, "b", { type: "play", index: 0 });
+  assert.equal(g.unoPending, null);
+  assert.equal(unoAction(g, "a", { type: "callUno" }).error, "uno_not_available");
+});
+test("UNO ends the round when a player's hand becomes empty", () => {
+  const g = controlledUno();
+  g.hands.a = [card("red","5")];
+  const result = unoAction(g, "a", { type: "play", index: 0 });
+  assert.equal(result.winner, "a");
+  assert.equal(g.winner, "a");
+  assert.deepEqual(unoLegalMoves(g, "b"), []);
+  assert.equal(unoAction(g, "b", { type: "draw" }).error, "game_over");
+});
+test("UNO reshuffles discard pile when draw pile is empty and preserves top card", () => {
+  const g = controlledUno();
+  g.hands.a = [card("blue","3")];
+  g.drawPile = [];
+  g.discard = [card("yellow","1"), card("green","2"), card("red","5")];
+  const top = g.discard.at(-1);
+  assert.equal(unoAction(g, "a", { type: "draw" }).ok, true);
+  assert.equal(g.discard.length, 1);
+  assert.deepEqual(g.discard[0], top);
+  assert.equal(g.hands.a.length, 2);
+});
+test("UNO handles a completely empty drawable deck without crashing", () => {
+  const g = controlledUno();
+  g.hands.a = [card("blue","3")];
+  g.drawPile = [];
+  g.discard = [card("red","5")];
+  assert.equal(unoAction(g, "a", { type: "draw" }).deck_empty, true);
+  assert.equal(g.players[g.current], "b");
+});
