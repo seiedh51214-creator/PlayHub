@@ -41,3 +41,15 @@ jobs:
       - name: Deploy website
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Smoke test deployed website and API
+        env:
+          SITE_URL: ${{ steps.deployment.outputs.page_url }}
+          API_URL: https://playhub-api.seiedh51214.workers.dev
+        run: |
+          set -e
+          curl --fail --silent --show-error "$SITE_URL" | grep -q "PlayHub"
+          curl --fail --silent --show-error "$SITE_URL/app.js" | grep -q "/api/v1/auth/guest"
+          curl --fail --silent --show-error "$API_URL/health" | grep -q '"status":"ok"'
+          curl --fail --silent --show-error "$API_URL/api/v1/status" | grep -q '"guestAuth":true'
+          echo "Website assets and Cloudflare API health checks passed."
