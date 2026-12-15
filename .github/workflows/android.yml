@@ -4,7 +4,6 @@ on:
   push:
   workflow_dispatch:
 
-# Serialize every Pages deployment, including runs triggered by rapid commits.
 concurrency:
   group: playhub-pages-deploy
   cancel-in-progress: false
@@ -17,7 +16,6 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,45 +26,91 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.9'
 
-      - name: Verify and extract updated project
+      - name: Extract Android source and integrate Cloudflare API
         run: |
+          set -e
           test -s PlayHub-Visual-Upgrade-Source.zip
           mkdir extracted
           unzip -q PlayHub-Visual-Upgrade-Source.zip -d extracted
-          python3 scripts/integrate-cloudflare-api.py extracted/PlayHub-Native-Android
-          test -s extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/PlayHubApi.kt
-          grep -q 'android.permission.INTERNET' extracted/PlayHub-Native-Android/app/src/main/AndroidManifest.xml
-          grep -q 'ApiConnectionBanner()' extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/MainActivity.kt
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("extracted/PlayHub-Native-Android/app/src/main")
+          manifest = root / "AndroidManifest.xml"
+          xml = manifest.read_text()
+          if "android.permission.INTERNET" not in xml:
+              xml = xml.replace(
+                  '<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
+                  '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\\n    <uses-permission android:name="android.permission.INTERNET" />',
+                  1
+              )
+          manifest.write_text(xml)
+          source = Path("backend/PlayHubApi.kt").read_text()
+          target_dir = root / "java/com/playhub/games"
+          target_dir.mkdir(parents=True, exist_ok=True)
+          (target_dir / "PlayHubApi.kt").write_text(source)
+          main = target_dir / "MainActivity.kt"
+          code = main.read_text()
+          marker = "Header(onLogin = { showLogin = true })"
+          if "ApiConnectionCard()" not in code:
+              if marker not in code:
+                  raise SystemExit("MainActivity insertion point missing")
+              code = code.replace(marker, marker + "\\n                ApiConnectionCard()", 1)
+          main.write_text(code)
+          gradle = Path("extracted/PlayHub-Native-Android/app/build.gradle.kts").read_text()
+          if "minSdk = 23" not in gradle:
+              raise SystemExit("Unexpected minSdk; refusing to change Android compatibility")
+          assert "android.permission.INTERNET" in manifest.read_text()
+          assert "ApiConnectionCard()" in main.read_text()
+          PY
           test -s extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/UnoGame.kt
           grep -q "UnoGameScreen" extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/MainActivity.kt
-          echo "Verified updated UNO source archive."
-
-      - name: Inspect Android project entry points
-        run: |
-          find extracted/PlayHub-Native-Android/app/src/main -maxdepth 7 -type f | sort
-          echo '--- MANIFEST ---'
-          cat extracted/PlayHub-Native-Android/app/src/main/AndroidManifest.xml
-          echo '--- GRADLE ---'
-          cat extracted/PlayHub-Native-Android/app/build.gradle.kts
-          echo '--- MAIN ACTIVITY ---'
-          sed -n '1,260p' extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/MainActivity.kt
 
       - name: Fix Compose state collection compatibility
         run: |
           sed -i 's/mutableStateSetOf<String>()/mutableStateListOf<String>()/' extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/ChessGame.kt
 
-      - name: Setup Node for API verification
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Verify Cloudflare API and D1 end-to-end
-        run: node scripts/smoke-test-api.mjs
+      - name: Test live Cloudflare API, D1, rooms and WebSocket tickets
+        run: |
+          node --input-type=module <<'JS'
+          const API = "https://playhub-api.seiedh51214.workers.dev";
+          const assert = (ok, message) => { if (!ok) throw new Error(message); };
+          async function call(path, {method="GET", token, body}={}) {
+            const headers = {"Accept":"application/json"};
+            if (body !== undefined) headers["Content-Type"]="application/json";
+            if (token) headers.Authorization = "Bearer " + token;
+            const response = await fetch(API + path, {method, headers, body: body === undefined ? undefined : JSON.stringify(body)});
+            const data = await response.json().catch(()=>({}));
+            assert(response.ok, method+" "+path+" failed: HTTP "+response.status+" "+JSON.stringify(data));
+            return data;
+          }
+          const health = await call("/health");
+          assert(health.status === "ok" && health.database === "connected", "D1 health check failed");
+          const status = await call("/api/v1/status");
+          assert(status.guestAuth && status.rooms && status.websocket, "Required API routes are not enabled");
+          const first = await call("/api/v1/auth/guest",{method:"POST",body:{displayName:"PlayHub CI Host"}});
+          assert(first.user?.id && first.accessToken,"Guest creation failed");
+          const me = await call("/api/v1/me",{token:first.accessToken});
+          assert(me.user?.id === first.user.id,"Bearer session verification failed");
+          const room = await call("/api/v1/rooms",{method:"POST",token:first.accessToken,body:{gameType:"uno",maxPlayers:2,visibility:"public"}});
+          assert(room.room?.id,"Room creation failed");
+          const rooms = await call("/api/v1/rooms",{token:first.accessToken});
+          assert((rooms.rooms||[]).some(x=>x.id===room.room.id),"Created room not in room list");
+          const second = await call("/api/v1/auth/guest",{method:"POST",body:{displayName:"PlayHub CI Guest"}});
+          await call("/api/v1/rooms/"+room.room.id+"/join",{method:"POST",token:second.accessToken,body:{}});
+          const ticket = await call("/api/v1/rooms/"+room.room.id+"/ticket",{method:"POST",token:first.accessToken,body:{}});
+          assert(ticket.websocketUrl?.startsWith("wss://"),"WebSocket ticket invalid");
+          console.log("PASS: Cloudflare Worker + D1 + guest auth + session + room create/list/join + WebSocket ticket");
+          JS
 
       - name: Build APK
         run: |
@@ -90,7 +134,7 @@ jobs:
         with:
           enablement: true
 
-      - name: Upload website with APK
+      - name: Upload website with API-connected APK
         uses: actions/upload-pages-artifact@v3
         with:
           path: web
@@ -98,3 +142,13 @@ jobs:
       - name: Publish website and APK
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Verify published website and APK
+        env:
+          SITE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -e
+          curl --fail --silent --show-error "$SITE_URL" | grep -q "PlayHub"
+          curl --fail --silent --show-error "$SITE_URL/downloads/PlayHub.apk" -o /tmp/PlayHub.apk
+          test -s /tmp/PlayHub.apk
+          echo "Published APK download verified."
