@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Chess } from "chess.js";
 import {
-  createChessGame, applyChessMove, createUnoGame, unoLegalMoves, unoAction,
+  createChessGame, applyChessMove, serializeChessGame, restoreChessGame, createUnoGame, unoLegalMoves, unoAction,
   UNO_COLORS, UNO_CARD_TYPES
 } from "./engine.mjs";
 
@@ -37,6 +37,19 @@ test("Chess accepts legal moves and invalid moves do not mutate state", () => {
   assert.equal(c.fen(), stable);
   assert.equal(applyChessMove({}, {}).error, "invalid_game");
 });
+test("Chess session survives serialization and preserves repetition history", () => {
+  const session = createChessGame();
+  for (const move of ["Nf3","Nf6","Ng1","Ng8","Nf3","Nf6","Ng1","Ng8"]) {
+    assert.equal(applyChessMove(session, move).ok, true);
+  }
+  const saved = serializeChessGame(session);
+  const restored = restoreChessGame(saved);
+  assert.equal(restored.game.fen(), session.game.fen());
+  assert.equal(restored.snapshot().repetition, true);
+  assert.throws(() => restoreChessGame({ ...saved, fen: "invalid" }));
+  assert.equal(applyChessMove(restored, "e2e4").ok, true);
+});
+
 test("Chess detects checkmate and stalemate", () => {
   const mate = new Chess();
   for (const move of ["f3", "e5", "g4", "Qh4#"]) mate.move(move);
