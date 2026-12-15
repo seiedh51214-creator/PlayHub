@@ -1,0 +1,7 @@
+{
+  "name": "playhub-game-engines",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test games/engine.test.mjs" },
+  "dependencies": { "chess.js": "1.4.0" }
+}
