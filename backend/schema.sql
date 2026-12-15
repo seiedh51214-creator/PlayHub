@@ -1,69 +1,75 @@
 PRAGMA foreign_keys = ON;
 
--- Accounts are linked to a verified identity provider subject.
--- Never store passwords or provider secrets in this database.
+-- Canonical schema snapshot matching the currently deployed Cloudflare D1 database.
+-- Runtime authentication uses guest identities today. Never store raw access tokens;
+-- auth_sessions stores SHA-256 token hashes only.
+
 CREATE TABLE users (
   id TEXT PRIMARY KEY,
-  auth_provider TEXT NOT NULL,
-  provider_subject TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  last_seen_at INTEGER,
-  UNIQUE (auth_provider, provider_subject)
+  provider TEXT NOT NULL,
+  provider_user_id TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  last_seen_at TEXT,
+  UNIQUE(provider, provider_user_id)
 );
 
 CREATE TABLE profiles (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   display_name TEXT NOT NULL,
   avatar_key TEXT,
-  updated_at INTEGER NOT NULL
+  locale TEXT NOT NULL DEFAULT 'fa',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
 CREATE TABLE rooms (
   id TEXT PRIMARY KEY,
-  game_type TEXT NOT NULL,
-  owner_user_id TEXT NOT NULL REFERENCES users(id),
-  status TEXT NOT NULL CHECK (status IN ('waiting', 'playing', 'finished', 'closed')),
-  visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'public')),
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL,
-  expires_at INTEGER
+  game_type TEXT NOT NULL CHECK(game_type IN ('uno','chess')),
+  status TEXT NOT NULL DEFAULT 'waiting' CHECK(status IN ('waiting','active','finished','closed')),
+  visibility TEXT NOT NULL DEFAULT 'private' CHECK(visibility IN ('public','private')),
+  host_user_id TEXT REFERENCES users(id),
+  max_players INTEGER NOT NULL CHECK(max_players BETWEEN 2 AND 4),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
-
-CREATE INDEX idx_rooms_game_status_created
-  ON rooms(game_type, status, created_at);
 
 CREATE TABLE room_players (
   room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   seat INTEGER NOT NULL,
-  joined_at INTEGER NOT NULL,
-  last_active_at INTEGER,
-  role TEXT NOT NULL DEFAULT 'player' CHECK (role IN ('player', 'spectator')),
-  PRIMARY KEY (room_id, user_id),
-  UNIQUE (room_id, seat)
+  joined_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY(room_id,user_id),
+  UNIQUE(room_id,seat)
 );
 
-CREATE INDEX idx_room_players_user ON room_players(user_id);
-
--- Store compact, necessary game events only. Live state belongs to the
--- room's Durable Object; this table is for replay/audit when enabled.
 CREATE TABLE game_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
-  sequence_no INTEGER NOT NULL,
   actor_user_id TEXT REFERENCES users(id),
   event_type TEXT NOT NULL,
   payload_json TEXT NOT NULL,
-  created_at INTEGER NOT NULL,
-  UNIQUE (room_id, sequence_no)
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
-CREATE INDEX idx_game_events_room_sequence
-  ON game_events(room_id, sequence_no);
-
 CREATE TABLE game_results (
-  room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
-  game_type TEXT NOT NULL,
+  id TEXT PRIMARY KEY,
+  room_id TEXT NOT NULL UNIQUE REFERENCES rooms(id),
+  winner_user_id TEXT REFERENCES users(id),
   result_json TEXT NOT NULL,
-  finished_at INTEGER NOT NULL
+  finished_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TABLE auth_sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE ws_tickets (
+  ticket_hash TEXT PRIMARY KEY,
+  room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
 );
