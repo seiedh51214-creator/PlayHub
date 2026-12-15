@@ -216,6 +216,7 @@ export function unoAction(g, id, action) {
   if (g.drawn === id && action.index !== hand.length - 1) return { ok: false, error: "must_play_drawn_card" };
 
   const card = hand[action.index];
+  const previousColor = g.color;
   if (!canPlay(card, topCard(g), g.color)) return { ok: false, error: "illegal_card" };
   if (card.type === "wild4" && hand.some((candidate, index) => index !== action.index && candidate.color === g.color)) {
     return { ok: false, error: "wild4_illegal" };
@@ -243,7 +244,7 @@ export function unoAction(g, id, action) {
     g.pending = { kind: "draw", actor: id, target, count: 2 };
   } else if (card.type === "wild4") {
     const target = advance(g);
-    const illegal = hand.some(candidate => candidate.color === g.color && candidate !== card);
+    const illegal = hand.some(candidate => candidate.color === previousColor);
     g.pending = { kind: "challenge", actor: id, target, illegal, count: 4 };
   } else {
     advance(g);
