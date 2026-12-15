@@ -6,6 +6,8 @@ on:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 jobs:
   build:
@@ -44,8 +46,28 @@ jobs:
           cd extracted/PlayHub-Native-Android
           gradle assembleDebug
 
-      - name: Upload APK
+      - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
         with:
           name: PlayHub-APK
           path: extracted/PlayHub-Native-Android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Prepare website download
+        run: |
+          mkdir -p web/downloads
+          cp extracted/PlayHub-Native-Android/app/build/outputs/apk/debug/app-debug.apk web/downloads/PlayHub.apk
+          test -s web/downloads/PlayHub.apk
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload website with APK
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+
+      - name: Publish website and APK
+        id: deployment
+        uses: actions/deploy-pages@v4
