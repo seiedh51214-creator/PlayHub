@@ -3,50 +3,70 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101827">
-  <meta name="description" content="PlayHub؛ بازی‌های آنلاین و آفلاین در یک جا">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="description" content="PlayHub؛ بازی‌های گروهی، اتاق‌های آنلاین و نسخه اندروید">
   <title>PlayHub | پلی‌هاب</title>
   <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
 </head>
 <body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
   <main class="shell">
     <header class="topbar">
-      <a class="brand" href="./">PlayHub<span>•</span></a>
-      <span class="status">نسخهٔ اولیهٔ سایت</span>
+      <a class="brand" href="./"><span class="brand-mark">P</span> PlayHub</a>
+      <nav><a href="#games">بازی‌ها</a><a href="#download">اندروید</a><a href="#community">تلگرام</a></nav>
+      <a class="top-cta" href="#play">شروع بازی <span>↗</span></a>
     </header>
-
     <section class="hero">
-      <p class="eyebrow">بازی، دورهمی، رقابت</p>
-      <h1>همهٔ بازی‌ها،<br><span>یک‌جا.</span></h1>
-      <p class="intro">به PlayHub خوش آمدید. اینجا خانهٔ نسخهٔ اندروید، بازی‌های تحت وب و اتاق‌های چندنفرهٔ ما خواهد بود.</p>
-      <div class="actions">
-        <a class="button primary" href="#download">دانلود برنامه</a>
-        <a class="button secondary" href="#web-games">بازی تحت وب</a>
+      <div class="hero-copy">
+        <div class="eyebrow"><i></i> دنیای بازی‌های دورهمی</div>
+        <h1>بازی‌ها را<br><span>کنار هم</span> تجربه کن.</h1>
+        <p>با دوستانت اتاق بساز، بازی کن و از هر دستگاهی به جمع بازیکن‌ها بپیوند. PlayHub خانهٔ مشترک بازی‌های اندروید، وب و تلگرام است.</p>
+        <div class="hero-actions"><a class="button primary" href="#play">ورود و ساخت اتاق <b>←</b></a><a class="button ghost" href="#games">آشنایی با بازی‌ها</a></div>
+        <div class="trust"><span class="pulse"></span><span id="api-state">در حال بررسی اتصال سرور…</span></div>
+      </div>
+      <div class="hero-art" aria-label="نمای گرافیکی بازی">
+        <div class="orbit orbit-a"></div><div class="orbit orbit-b"></div>
+        <div class="floating-card card-uno"><small>PLAY YOUR WAY</small><strong>UNO</strong><span>+4</span></div>
+        <div class="floating-card card-chess"><span class="chess-piece">♞</span><strong>CHESS</strong><small>THINK • PLAY • WIN</small></div>
+        <div class="art-center"><span>PH</span><small>PLAYHUB</small></div>
+        <div class="spark spark-a">✦</div><div class="spark spark-b">✧</div>
       </div>
     </section>
-
-    <section class="cards" aria-label="بخش‌های PlayHub">
-      <article class="card" id="download">
-        <span class="icon">⬇</span>
-        <h2>نسخهٔ اندروید</h2>
-        <p>پس از آماده‌شدن نسخهٔ قابل انتشار، لینک دانلود APK اینجا قرار می‌گیرد.</p>
-        <span class="muted">به‌زودی</span>
-      </article>
-      <article class="card" id="web-games">
-        <span class="icon">♟</span>
-        <h2>بازی‌های تحت وب</h2>
-        <p>بازی‌ها در مرورگر و تلگرام اجرا می‌شوند و به سرویس مشترک PlayHub متصل خواهند شد.</p>
-        <span class="muted">در حال آماده‌سازی</span>
-      </article>
-      <article class="card" id="telegram">
-        <span class="icon">✦</span>
-        <h2>ربات تلگرام</h2>
-        <p>لینک ربات و راهنمای ورود به اتاق‌های بازی در این بخش قرار می‌گیرد.</p>
-        <span class="muted">به‌زودی</span>
-      </article>
+    <section class="features" id="games">
+      <div class="section-head"><div><span class="eyebrow">PLAY TOGETHER</span><h2>یک جمع، چندین بازی</h2></div><p>شروع از بازی‌های محبوب؛ گسترش با پیشنهادهای شما.</p></div>
+      <div class="game-grid">
+        <article class="game-card uno"><div class="game-symbol"><span>UNO</span></div><div><span class="tag">۲ تا ۴ بازیکن</span><h3>اونو</h3><p>رقابت کارتی سریع و دوستانه؛ اتاق بساز و دوستانت را دعوت کن.</p></div></article>
+        <article class="game-card chess"><div class="game-symbol">♞</div><div><span class="tag">۲ بازیکن</span><h3>شطرنج</h3><p>یک رقابت فکری دونفره؛ نسخهٔ آنلاین بازی در دست توسعه است.</p></div></article>
+        <article class="game-card coming"><div class="game-symbol">✦</div><div><span class="tag">به‌زودی</span><h3>بازی‌های بیشتر</h3><p>بستر PlayHub برای اضافه‌شدن بازی‌های جدید آماده می‌شود.</p></div></article>
+      </div>
     </section>
-
-    <footer>© PlayHub — سایت و بازی‌ها در حال توسعه‌اند.</footer>
+    <section class="play-section" id="play">
+      <div class="section-head"><div><span class="eyebrow">ONLINE LOBBY</span><h2>وارد دنیای بازی شو</h2></div><p>ورود آزمایشی مهمان و مدیریت اولیهٔ اتاق‌ها به API واقعی متصل است.</p></div>
+      <div id="notice" class="notice" role="status">در حال آماده‌سازی…</div>
+      <section id="auth-box" class="panel auth-panel">
+        <div><span class="panel-icon">✦</span><h3>ورود سریع مهمان</h3><p>برای آزمایش ساخت اتاق، یک نام نمایشی انتخاب کن. فعلاً حساب مهمان است و ثبت‌نام دائمی فعال نیست.</p></div>
+        <form id="guest-form"><label for="display-name">نام نمایشی</label><input id="display-name" maxlength="24" placeholder="مثلاً بازیکن" required><button class="button primary" id="guest-submit">ورود به PlayHub</button></form>
+      </section>
+      <section id="lobby" class="lobby" hidden>
+        <div class="panel lobby-panel">
+          <div class="lobby-title"><div><span class="eyebrow">YOUR LOBBY</span><h3 id="welcome">سلام!</h3></div><button id="refresh-rooms" class="button ghost small">به‌روزرسانی</button></div>
+          <form id="create-form" class="create-form">
+            <label>بازی<select id="game-type"><option value="uno">اونو</option><option value="chess">شطرنج</option></select></label>
+            <label>ظرفیت<select id="max-players"><option value="2">۲ بازیکن</option><option value="3">۳ بازیکن</option><option value="4" selected>۴ بازیکن</option></select></label>
+            <label>نوع اتاق<select id="visibility"><option value="private">خصوصی</option><option value="public">عمومی</option></select></label>
+            <button class="button primary" id="create-room">ساخت اتاق +</button>
+          </form>
+          <div id="created-room" class="created-room" hidden><span>شناسهٔ اتاق ساخته‌شده</span><code id="created-room-code"></code><button id="copy-room" class="button ghost small">کپی شناسه</button></div>
+        </div>
+        <div class="panel rooms-panel"><div class="lobby-title"><h3>اتاق‌های عمومی منتظر</h3><span class="tag">LIVE API</span></div><div id="rooms"><div class="empty">در حال دریافت اتاق‌ها…</div></div></div>
+      </section>
+    </section>
+    <section class="bottom-grid">
+      <article class="download-card" id="download"><div><span class="eyebrow">ANDROID APP</span><h2>PlayHub در جیب تو</h2><p>نسخهٔ اندروید پس از آماده‌شدن نسخهٔ قابل انتشار از همین بخش دریافت می‌شود.</p><span class="tag">APK — در حال آماده‌سازی</span></div><div class="phone-art">P<span>H</span></div></article>
+      <article class="telegram-card" id="community"><span class="eyebrow">TELEGRAM COMMUNITY</span><h2>همراه جامعهٔ PlayHub باش</h2><p>ربات و Mini App تلگرام پس از تنظیم امن توکن و اعتبارسنجی ورود متصل می‌شوند.</p><span class="tag">اتصال ربات در مرحلهٔ بعد</span></article>
+    </section>
+    <footer><a class="brand" href="./"><span class="brand-mark">P</span> PlayHub</a><span>ساخته‌شده برای بازی‌کردن کنار هم.</span><span>© PlayHub</span></footer>
   </main>
 </body>
 </html>
