@@ -38,6 +38,10 @@ jobs:
           test -s PlayHub-Visual-Upgrade-Source.zip
           mkdir extracted
           unzip -q PlayHub-Visual-Upgrade-Source.zip -d extracted
+          python3 scripts/integrate-cloudflare-api.py extracted/PlayHub-Native-Android
+          test -s extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/PlayHubApi.kt
+          grep -q 'android.permission.INTERNET' extracted/PlayHub-Native-Android/app/src/main/AndroidManifest.xml
+          grep -q 'ApiConnectionBanner()' extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/MainActivity.kt
           test -s extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/UnoGame.kt
           grep -q "UnoGameScreen" extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/MainActivity.kt
           echo "Verified updated UNO source archive."
@@ -55,6 +59,14 @@ jobs:
       - name: Fix Compose state collection compatibility
         run: |
           sed -i 's/mutableStateSetOf<String>()/mutableStateListOf<String>()/' extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/ChessGame.kt
+
+      - name: Setup Node for API verification
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify Cloudflare API and D1 end-to-end
+        run: node scripts/smoke-test-api.mjs
 
       - name: Build APK
         run: |
