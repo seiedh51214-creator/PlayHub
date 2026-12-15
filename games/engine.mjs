@@ -24,7 +24,11 @@ export function createChessGame(fen) {
 export function applyChessMove(session, move) {
   const game = chessFrom(session);
   if (!(game instanceof Chess)) return { ok: false, error: "invalid_game" };
-  if (game.isGameOver()) return { ok: false, error: "game_over" };
+  // Threefold repetition and the fifty-move rule are claimable draws, not automatic game endings under FIDE rules.
+  // Stop only for terminal positions here; the UI/server must expose draw claims separately.
+  if (game.isCheckmate() || game.isStalemate() || game.isInsufficientMaterial()) {
+    return { ok: false, error: "game_over" };
+  }
   try {
     const result = game.move(move);
     return {
