@@ -109,7 +109,9 @@ jobs:
           await call("/api/v1/rooms/"+room.room.id+"/join",{method:"POST",token:second.accessToken,body:{}});
           const ticket = await call("/api/v1/rooms/"+room.room.id+"/ticket",{method:"POST",token:first.accessToken,body:{}});
           assert(ticket.websocketUrl?.startsWith("wss://"),"WebSocket ticket invalid");
-          console.log("PASS: Cloudflare Worker + D1 + guest auth + session + room create/list/join + WebSocket ticket");
+          const telegram = await call("/api/v1/telegram/setup",{method:"POST",token:first.accessToken,body:{}});
+          assert(telegram.ok && telegram.bot?.username && telegram.webhook === true,"Telegram webhook registration failed");
+          console.log("PASS: Cloudflare Worker + D1 + guest auth + room lifecycle + WebSocket ticket + Telegram webhook");
           JS
 
       - name: Build APK
