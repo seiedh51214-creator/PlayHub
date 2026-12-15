@@ -108,6 +108,11 @@ export function createUnoGame(playerIds) {
   }
   const deck = shuffled(makeDeck());
   const hands = Object.fromEntries(playerIds.map(id => [id, deck.splice(0, 7)]));
+  // PlayHub v1 starts with a number card so no opening action is left unapplied.
+  // This is an explicit app rule; Mattel editions may apply opening action effects.
+  const openingIndex = deck.findIndex(card => /^[0-9]$/.test(card.type));
+  if (openingIndex < 0) throw new Error("opening_number_card_unavailable");
+  [deck[0], deck[openingIndex]] = [deck[openingIndex], deck[0]];
   const top = deck.shift();
   return {
     version: 1, players: [...playerIds], hands, drawPile: deck, discard: [top],
