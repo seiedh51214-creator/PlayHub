@@ -47,7 +47,7 @@ test("Chess session survives serialization and preserves repetition history", ()
   assert.equal(restored.game.fen(), session.game.fen());
   assert.equal(restored.snapshot().repetition, true);
   assert.throws(() => restoreChessGame({ ...saved, fen: "invalid" }));
-  assert.equal(applyChessMove(restored, "e2e4").ok, true);
+  assert.equal(applyChessMove(restored, { from: "e2", to: "e4" }).ok, true);
 });
 
 test("Chess detects checkmate and stalemate", () => {
