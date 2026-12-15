@@ -145,7 +145,7 @@ export function unoAction(g, id, action) {
   }
 
   if (action.type === "catchUno") {
-    if (!g.unoPending || g.unoPending === id || g.players[g.current] !== id) return { ok: false, error: "uno_catch_unavailable" };
+    if (!g.unoPending || g.unoPending === id) return { ok: false, error: "uno_catch_unavailable" };
     const offender = g.unoPending;
     drawCards(g, offender, 2);
     g.unoPending = null;
