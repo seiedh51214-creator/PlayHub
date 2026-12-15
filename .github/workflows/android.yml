@@ -50,7 +50,7 @@ jobs:
           if "android.permission.INTERNET" not in xml:
               xml = xml.replace(
                   '<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
-                  '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\\n    <uses-permission android:name="android.permission.INTERNET" />',
+                  '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <uses-permission android:name="android.permission.INTERNET" />',
                   1
               )
           manifest.write_text(xml)
@@ -64,7 +64,7 @@ jobs:
           if "ApiConnectionCard()" not in code:
               if marker not in code:
                   raise SystemExit("MainActivity insertion point missing")
-              code = code.replace(marker, marker + "\\n                ApiConnectionCard()", 1)
+              code = code.replace(marker, marker + "\n                ApiConnectionCard()", 1)
           main.write_text(code)
           gradle = Path("extracted/PlayHub-Native-Android/app/build.gradle.kts").read_text()
           if "minSdk = 23" not in gradle:
