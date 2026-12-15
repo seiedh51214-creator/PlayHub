@@ -218,9 +218,6 @@ export function unoAction(g, id, action) {
   const card = hand[action.index];
   const previousColor = g.color;
   if (!canPlay(card, topCard(g), g.color)) return { ok: false, error: "illegal_card" };
-  if (card.type === "wild4" && hand.some((candidate, index) => index !== action.index && candidate.color === g.color)) {
-    return { ok: false, error: "wild4_illegal" };
-  }
   if ((card.type === "wild" || card.type === "wild4") && !COLORS.includes(action.color)) {
     return { ok: false, error: "choose_color" };
   }
