@@ -42,6 +42,16 @@ jobs:
           grep -q "UnoGameScreen" extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/MainActivity.kt
           echo "Verified updated UNO source archive."
 
+      - name: Inspect Android project entry points
+        run: |
+          find extracted/PlayHub-Native-Android/app/src/main -maxdepth 7 -type f | sort
+          echo '--- MANIFEST ---'
+          cat extracted/PlayHub-Native-Android/app/src/main/AndroidManifest.xml
+          echo '--- GRADLE ---'
+          cat extracted/PlayHub-Native-Android/app/build.gradle.kts
+          echo '--- MAIN ACTIVITY ---'
+          sed -n '1,260p' extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/MainActivity.kt
+
       - name: Fix Compose state collection compatibility
         run: |
           sed -i 's/mutableStateSetOf<String>()/mutableStateListOf<String>()/' extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/ChessGame.kt
