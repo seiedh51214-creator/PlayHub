@@ -56,31 +56,6 @@ jobs:
           echo '--- MAIN ACTIVITY ---'
           sed -n '1,260p' extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/MainActivity.kt
 
-      - name: Install Cloudflare API client in Android source
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          root = Path("extracted/PlayHub-Native-Android/app/src/main")
-          manifest = root / "AndroidManifest.xml"
-          xml = manifest.read_text()
-          if 'android.permission.INTERNET' not in xml:
-              xml = xml.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android">', '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\\n    <uses-permission android:name="android.permission.INTERNET" />')
-          manifest.write_text(xml)
-          src = root / "java/com/playhub/games"
-          src.mkdir(parents=True, exist_ok=True)
-          src.joinpath("PlayHubApi.kt").write_text(Path("backend/PlayHubApi.kt").read_text())
-          main = src / "MainActivity.kt"
-          code = main.read_text()
-          if 'ApiConnectionCard()' not in code:
-              code = code.replace('Header(onLogin = { showLogin = true })', 'Header(onLogin = { showLogin = true })\\n                ApiConnectionCard()')
-          main.write_text(code)
-          assert 'android.permission.INTERNET' in manifest.read_text()
-          assert 'ApiConnectionCard()' in main.read_text()
-          PY
-
-      - name: Verify live Cloudflare API and D1 integration
-        run: node backend/api-smoke-test.mjs
-
       - name: Fix Compose state collection compatibility
         run: |
           sed -i 's/mutableStateSetOf<String>()/mutableStateListOf<String>()/' extracted/PlayHub-Native-Android/app/src/main/java/com/playhub/games/ChessGame.kt
