@@ -1,8 +1,14 @@
 import { Chess } from "chess.js";
 
+const STANDARD_CHESS_FEN = new Chess().fen();
+const chessFrom = value => value instanceof Chess ? value : value?.game;
+
 export function createChessGame(fen) {
-  const chess = fen ? new Chess(fen) : new Chess();
+  const initialFen = fen || STANDARD_CHESS_FEN;
+  const chess = new Chess(initialFen);
   return {
+    version: 1,
+    initialFen,
     game: chess,
     snapshot: () => ({
       fen: chess.fen(), turn: chess.turn(), over: chess.isGameOver(),
@@ -15,7 +21,8 @@ export function createChessGame(fen) {
   };
 }
 
-export function applyChessMove(game, move) {
+export function applyChessMove(session, move) {
+  const game = chessFrom(session);
   if (!(game instanceof Chess)) return { ok: false, error: "invalid_game" };
   if (game.isGameOver()) return { ok: false, error: "game_over" };
   try {
@@ -31,6 +38,28 @@ export function applyChessMove(game, move) {
   } catch {
     return { ok: false, error: "illegal_move" };
   }
+}
+
+export function serializeChessGame(session) {
+  const game = chessFrom(session);
+  if (!(game instanceof Chess)) throw new Error("invalid_game");
+  return {
+    version: 1,
+    initialFen: session instanceof Chess ? STANDARD_CHESS_FEN : session.initialFen,
+    moves: game.history(),
+    fen: game.fen()
+  };
+}
+
+export function restoreChessGame(data) {
+  if (!data || data.version !== 1 || typeof data.initialFen !== "string" ||
+      !Array.isArray(data.moves) || data.moves.some(move => typeof move !== "string")) {
+    throw new Error("invalid_chess_save");
+  }
+  const session = createChessGame(data.initialFen);
+  for (const move of data.moves) session.game.move(move);
+  if (session.game.fen() !== data.fen) throw new Error("chess_save_integrity_error");
+  return session;
 }
 
 const COLORS = ["red", "yellow", "green", "blue"];
