@@ -39,7 +39,7 @@ test("Chess accepts legal moves and invalid moves do not mutate state", () => {
 });
 test("Chess session survives serialization and preserves repetition history", () => {
   const session = createChessGame();
-  for (const move of ["Nf3","Nf6","Ng1","Ng8","Nf3","Nf6","Ng1","Ng8"]) {
+  for (const move of ["Nf3","Nf6","Ng1","Ng8","Nf3","Nf6","Ng1","Ng8","Nf3","Nf6","Ng1","Ng8"]) {
     assert.equal(applyChessMove(session, move).ok, true);
   }
   const saved = serializeChessGame(session);
