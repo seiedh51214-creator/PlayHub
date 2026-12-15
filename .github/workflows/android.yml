@@ -4,6 +4,11 @@ on:
   push:
   workflow_dispatch:
 
+# Serialize every Pages deployment, including runs triggered by rapid commits.
+concurrency:
+  group: playhub-pages-deploy
+  cancel-in-progress: false
+
 permissions:
   contents: read
   pages: write
