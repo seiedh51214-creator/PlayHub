@@ -272,9 +272,9 @@ test("UNO legal actions expose declaration and catch windows to the right player
   g.hands.a = [card("red","5"), card("blue","1")];
   unoAction(g, "a", { type: "play", index: 0 });
   assert.deepEqual(unoLegalMoves(g, "a"), [{ type: "callUno" }]);
-  assert.deepEqual(unoLegalMoves(g, "b"), [{ type: "catchUno" }]);
+  assert.deepEqual(unoLegalMoves(g, "b"), [{ type: "catchUno" }, { type: "draw" }]);
   assert.equal(unoAction(g, "a", { type: "callUno" }).ok, true);
-  assert.deepEqual(unoLegalMoves(g, "b"), []);
+  assert.deepEqual(unoLegalMoves(g, "b"), [{ type: "draw" }]);
 });
 test("UNO final Draw Two keeps winner pending until penalty is drawn", () => {
   const g = controlledUno();
