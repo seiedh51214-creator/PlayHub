@@ -159,9 +159,9 @@ export function unoLegalMoves(g, id) {
   const moves = [];
   if (g.unoPending === id && g.hands[id].length === 1 && !g.winner) moves.push({ type: "callUno" });
   if (g.unoPending && g.unoPending !== id && !g.winner) moves.push({ type: "catchUno" });
-  if (g.winner) return moves;
   if (g.pending?.kind === "challenge" && g.pending.target === id) return [...moves, { type: "challenge" }, { type: "accept" }];
   if (g.pending?.kind === "draw" && g.pending.target === id) return [...moves, { type: "accept" }];
+  if (g.winner) return moves;
   if (g.players[g.current] !== id) return moves;
   const hand = g.hands[id];
   if (g.drawn === id) {
