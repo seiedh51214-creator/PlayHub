@@ -275,6 +275,7 @@ export function unoAction(g, id, action) {
 
   const emptiedHand = hand.length === 0;
   if (hand.length === 1) g.unoPending = id;
+  if (emptiedHand) { g.winner = id; g.unoPending = null; }
 
   if (card.type === "skip") {
     advance(g, 2);
@@ -285,12 +286,10 @@ export function unoAction(g, id, action) {
     const target = advance(g);
     g.pending = { kind: "draw", actor: id, target, count: 2 };
     if (emptiedHand) g.winner = id;
-    if (emptiedHand) g.winner = id;
   } else if (card.type === "wild4") {
     const target = advance(g);
     const illegal = hand.some(candidate => candidate.color === previousColor);
     g.pending = { kind: "challenge", actor: id, target, illegal, count: 4 };
-    if (emptiedHand) g.winner = id;
     if (emptiedHand) g.winner = id;
   } else {
     if (emptiedHand) { g.winner = id; g.unoPending = null; return { ok: true, winner: id }; }
