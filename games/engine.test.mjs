@@ -281,6 +281,7 @@ test("UNO final Draw Two keeps winner pending until penalty is drawn", () => {
   g.hands.a = [card("red","draw2")];
   assert.equal(unoAction(g, "a", { type: "play", index: 0 }).winner, "a");
   assert.equal(g.pending.target, "b");
+  assert.deepEqual(unoLegalMoves(g, "b"), [{ type: "accept" }]);
   assert.equal(unoAction(g, "b", { type: "accept" }).drew, 2);
   assert.equal(g.winner, "a");
   assert.equal(g.hands.b.length, 2);
