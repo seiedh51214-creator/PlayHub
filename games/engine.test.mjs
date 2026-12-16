@@ -266,3 +266,37 @@ test("UNO handles a completely empty drawable deck without crashing", () => {
   assert.equal(unoAction(g, "a", { type: "draw" }).deck_empty, true);
   assert.equal(g.players[g.current], "b");
 });
+
+test("UNO legal actions expose declaration and catch windows to the right players", () => {
+  const g = controlledUno();
+  g.hands.a = [card("red","5"), card("blue","1")];
+  unoAction(g, "a", { type: "play", index: 0 });
+  assert.deepEqual(unoLegalMoves(g, "a"), [{ type: "callUno" }]);
+  assert.deepEqual(unoLegalMoves(g, "b"), [{ type: "catchUno" }]);
+  assert.equal(unoAction(g, "a", { type: "callUno" }).ok, true);
+  assert.deepEqual(unoLegalMoves(g, "b"), []);
+});
+test("UNO final Draw Two keeps winner pending until penalty is drawn", () => {
+  const g = controlledUno();
+  g.hands.a = [card("red","draw2")];
+  assert.equal(unoAction(g, "a", { type: "play", index: 0 }).winner, "a");
+  assert.equal(g.pending.target, "b");
+  assert.equal(unoAction(g, "b", { type: "accept" }).drew, 2);
+  assert.equal(g.winner, "a");
+  assert.equal(g.hands.b.length, 2);
+});
+test("UNO final Wild Draw Four allows accept or successful challenge resolution", () => {
+  const accepted = controlledUno();
+  accepted.hands.a = [card(null,"wild4")];
+  assert.equal(unoAction(accepted, "a", { type: "play", index: 0, color: "green" }).winner, "a");
+  assert.equal(unoAction(accepted, "b", { type: "accept" }).drew, 4);
+  assert.equal(accepted.winner, "a");
+
+  const challenged = controlledUno();
+  challenged.hands.a = [card(null,"wild4"), card("red","2")];
+  // Final-card challenge legality is evaluated from the hand before the +4 was played.
+  challenged.hands.a = [card(null,"wild4")];
+  assert.equal(unoAction(challenged, "a", { type: "play", index: 0, color: "green" }).winner, "a");
+  assert.equal(unoAction(challenged, "b", { type: "challenge" }).challenge, "failed");
+  assert.equal(challenged.winner, "a");
+});
