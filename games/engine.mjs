@@ -155,9 +155,14 @@ export function createUnoGame(playerIds) {
 }
 
 export function unoLegalMoves(g, id) {
-  if (!g || g.winner || !g.hands?.[id] || g.players[g.current] !== id) return [];
-  if (g.pending?.kind === "challenge") return [{ type: "challenge" }, { type: "accept" }];
-  if (g.pending?.kind === "draw") return [{ type: "accept" }];
+  if (!g || !g.hands?.[id]) return [];
+  const moves = [];
+  if (g.unoPending === id && g.hands[id].length === 1 && !g.winner) moves.push({ type: "callUno" });
+  if (g.unoPending && g.unoPending !== id && !g.winner) moves.push({ type: "catchUno" });
+  if (g.winner) return moves;
+  if (g.pending?.kind === "challenge" && g.pending.target === id) return [...moves, { type: "challenge" }, { type: "accept" }];
+  if (g.pending?.kind === "draw" && g.pending.target === id) return [...moves, { type: "accept" }];
+  if (g.players[g.current] !== id) return moves;
   const hand = g.hands[id];
   if (g.drawn === id) {
     const index = hand.length - 1;
@@ -173,7 +178,7 @@ export function unoLegalMoves(g, id) {
 
 export function unoAction(g, id, action) {
   if (!g || !action || typeof action.type !== "string") return { ok: false, error: "invalid_action" };
-  if (g.winner) return { ok: false, error: "game_over" };
+  if (g.winner && !(g.pending && g.pending.target === id && ["draw","challenge"].includes(g.pending.kind))) return { ok: false, error: "game_over" };
   if (!g.hands?.[id]) return { ok: false, error: "unknown_player" };
 
   if (action.type === "callUno") {
@@ -203,7 +208,7 @@ export function unoAction(g, id, action) {
       drawCards(g, id, count);
       advance(g);
       g.drawn = null;
-      return { ok: true, drew: count };
+      return { ok: true, drew: count, winner: g.winner || undefined };
     }
     if (g.pending.kind === "challenge") {
       if (action.type !== "challenge" && action.type !== "accept") return { ok: false, error: "challenge_or_accept_required" };
@@ -212,6 +217,7 @@ export function unoAction(g, id, action) {
       expireUnoWindow(g);
       if (action.type === "challenge" && pending.illegal) {
         drawCards(g, pending.actor, 4);
+        g.winner = null;
         g.current = g.players.indexOf(pending.actor);
         g.drawn = null;
         return { ok: true, challenge: "successful", penalized: pending.actor, drew: 4 };
@@ -220,7 +226,7 @@ export function unoAction(g, id, action) {
       drawCards(g, id, penalty);
       advance(g);
       g.drawn = null;
-      return { ok: true, challenge: action.type === "challenge" ? "failed" : "not_attempted", drew: penalty };
+      return { ok: true, challenge: action.type === "challenge" ? "failed" : "not_attempted", drew: penalty, winner: g.winner || undefined };
     }
     return { ok: false, error: "unknown_pending_action" };
   }
@@ -266,7 +272,7 @@ export function unoAction(g, id, action) {
   g.color = card.color || action.color;
   g.drawn = null;
 
-  if (finishIfEmpty(g, id)) return { ok: true, winner: id };
+  const emptiedHand = hand.length === 0;
   if (hand.length === 1) g.unoPending = id;
 
   if (card.type === "skip") {
@@ -277,14 +283,17 @@ export function unoAction(g, id, action) {
   } else if (card.type === "draw2") {
     const target = advance(g);
     g.pending = { kind: "draw", actor: id, target, count: 2 };
+    if (emptiedHand) g.winner = id;
   } else if (card.type === "wild4") {
     const target = advance(g);
     const illegal = hand.some(candidate => candidate.color === previousColor);
     g.pending = { kind: "challenge", actor: id, target, illegal, count: 4 };
+    if (emptiedHand) g.winner = id;
   } else {
+    if (emptiedHand) { g.winner = id; g.unoPending = null; return { ok: true, winner: id }; }
     advance(g);
   }
-  return { ok: true, unoRequired: hand.length === 1 };
+  return { ok: true, unoRequired: hand.length === 1, winner: g.winner || undefined };
 }
 
 export const UNO_CARD_TYPES = TYPES;
