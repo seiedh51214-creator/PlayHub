@@ -167,13 +167,13 @@ export function unoLegalMoves(g, id) {
   if (g.drawn === id) {
     const index = hand.length - 1;
     return canPlay(hand[index], topCard(g), g.color)
-      ? [{ type: "play", index }, { type: "pass" }]
-      : [{ type: "pass" }];
+      ? [...moves, { type: "play", index }, { type: "pass" }]
+      : [...moves, { type: "pass" }];
   }
   const playable = hand.map((card, index) =>
     canPlay(card, topCard(g), g.color) ? { type: "play", index } : null
   ).filter(Boolean);
-  return playable.length ? playable : [{ type: "draw" }];
+  return playable.length ? [...moves, ...playable] : [...moves, { type: "draw" }];
 }
 
 export function unoAction(g, id, action) {
