@@ -218,6 +218,7 @@ export function unoAction(g, id, action) {
       if (action.type === "challenge" && pending.illegal) {
         drawCards(g, pending.actor, 4);
         g.winner = null;
+        g.winner = null;
         g.current = g.players.indexOf(pending.actor);
         g.drawn = null;
         return { ok: true, challenge: "successful", penalized: pending.actor, drew: 4 };
@@ -284,10 +285,12 @@ export function unoAction(g, id, action) {
     const target = advance(g);
     g.pending = { kind: "draw", actor: id, target, count: 2 };
     if (emptiedHand) g.winner = id;
+    if (emptiedHand) g.winner = id;
   } else if (card.type === "wild4") {
     const target = advance(g);
     const illegal = hand.some(candidate => candidate.color === previousColor);
     g.pending = { kind: "challenge", actor: id, target, illegal, count: 4 };
+    if (emptiedHand) g.winner = id;
     if (emptiedHand) g.winner = id;
   } else {
     if (emptiedHand) { g.winner = id; g.unoPending = null; return { ok: true, winner: id }; }
