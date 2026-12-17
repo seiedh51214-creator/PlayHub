@@ -69,3 +69,38 @@ const resumedState=await resumed.wait(x=>x.type==="game_state");
 assert(resumedState.seq===1,"Reconnect did not restore the persisted game sequence");
 resumed.ws.close();guestWs.ws.close();
 console.log("PASS: two-player UNO WebSocket game, private hands, turn validation, authoritative action broadcast, replay protection and reconnect");
+
+const chessHost=await call("/api/v1/auth/guest",{method:"POST",body:{displayName:"CI Chess White"}});
+const chessGuest=await call("/api/v1/auth/guest",{method:"POST",body:{displayName:"CI Chess Black"}});
+const chessRoom=await call("/api/v1/rooms",{method:"POST",token:chessHost.accessToken,body:{gameType:"chess",maxPlayers:2,visibility:"public"}});
+const chessId=chessRoom.room.id;
+const whiteTicket=await call("/api/v1/rooms/"+chessId+"/ticket",{method:"POST",token:chessHost.accessToken,body:{}});
+const whiteWs=socket(whiteTicket.websocketUrl);
+await whiteWs.wait(x=>x.type==="connected");
+await whiteWs.wait(x=>x.type==="waiting");
+await call("/api/v1/rooms/"+chessId+"/join",{method:"POST",token:chessGuest.accessToken,body:{}});
+const blackTicket=await call("/api/v1/rooms/"+chessId+"/ticket",{method:"POST",token:chessGuest.accessToken,body:{}});
+const blackWs=socket(blackTicket.websocketUrl);
+await blackWs.wait(x=>x.type==="connected");
+const [whiteState,blackState]=await Promise.all([
+  whiteWs.wait(x=>x.type==="game_state"),
+  blackWs.wait(x=>x.type==="game_state")
+]);
+assert(whiteState.turn==="w"&&blackState.turn==="w","Chess must start with White to move");
+assert(whiteState.legalMoves.some(x=>x.from==="e2"&&x.to==="e4"),"Server did not publish legal chess moves");
+blackWs.ws.send(JSON.stringify({type:"action",actionId:"ci-chess-out-of-turn",action:{type:"move",move:{from:"e7",to:"e5"}}}));
+const chessRejected=await blackWs.wait(x=>x.type==="error"&&x.actionId==="ci-chess-out-of-turn");
+assert(chessRejected.error==="out_of_turn","Chess out-of-turn action was not rejected");
+whiteWs.ws.send(JSON.stringify({type:"action",actionId:"ci-chess-white-e4",action:{type:"move",move:{from:"e2",to:"e4"}}}));
+await whiteWs.wait(x=>x.type==="action_ack"&&x.actionId==="ci-chess-white-e4");
+const blackAfterWhite=await blackWs.wait(x=>x.type==="game_state"&&x.seq===1);
+assert(blackAfterWhite.turn==="b"&&blackAfterWhite.fen.includes("4P3"),"White move was not applied and broadcast");
+blackWs.ws.send(JSON.stringify({type:"action",actionId:"ci-chess-black-e5",action:{type:"move",move:{from:"e7",to:"e5"}}}));
+await blackWs.wait(x=>x.type==="action_ack"&&x.actionId==="ci-chess-black-e5");
+const whiteAfterBlack=await whiteWs.wait(x=>x.type==="game_state"&&x.seq===2);
+assert(whiteAfterBlack.turn==="w"&&whiteAfterBlack.legalMoves.some(x=>x.from==="g1"&&x.to==="f3"),"Black move or legal move refresh failed");
+whiteWs.ws.send(JSON.stringify({type:"action",actionId:"ci-chess-illegal",action:{type:"move",move:{from:"e1",to:"e5"}}}));
+const illegalChess=await whiteWs.wait(x=>x.type==="error"&&x.actionId==="ci-chess-illegal");
+assert(illegalChess.error==="illegal_move","Illegal chess move was not rejected");
+whiteWs.ws.close();blackWs.ws.close();
+console.log("PASS: two-player server-authoritative chess, turn checks, legal move validation and realtime synchronization");
