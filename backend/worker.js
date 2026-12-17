@@ -22,4 +22,32 @@ if(req.method==="POST"&&p==="/telegram/webhook"){if(!e.TELEGRAM_BOT_TOKEN||!e.TE
 if(p.startsWith("/ws/rooms/")&&req.headers.get("Upgrade")==="websocket")return e.ROOMS.get(e.ROOMS.idFromName(p.slice(10))).fetch(req);
 return out({error:"Not Found"},404)
 }catch(err){console.error(err);return out({error:"Internal server error"},500)}}};
-export class RoomDurableObject{constructor(s,e){this.s=s;this.e=e}async fetch(req){let u=new URL(req.url),t=u.searchParams.get("ticket");if(!t||req.headers.get("Upgrade")!=="websocket")return new Response("Unauthorized",{status:401});let h=await sha(t),r=await this.e.PLAYHUB_DB.prepare("SELECT room_id,user_id FROM ws_tickets WHERE ticket_hash=? AND expires_at>?").bind(h,now()).first();if(!r)return new Response("Ticket invalid",{status:401});await this.e.PLAYHUB_DB.prepare("DELETE FROM ws_tickets WHERE ticket_hash=?").bind(h).run();let pair=new WebSocketPair(),client=pair[0],server=pair[1];this.s.acceptWebSocket(server);server.serializeAttachment({userId:r.user_id});server.send(JSON.stringify({type:"connected",roomId:r.room_id}));this.broadcast({type:"presence",online:this.s.getWebSockets().length});return new Response(null,{status:101,webSocket:client})}async webSocketMessage(ws,msg){if(typeof msg!=="string"||msg.length>4096){ws.close(1009,"Too large");return}let d;try{d=JSON.parse(msg)}catch{ws.send(JSON.stringify({type:"error",error:"Invalid JSON"}));return}if(d.type==="ping"){ws.send(JSON.stringify({type:"pong",at:Date.now()}));return}ws.send(JSON.stringify({type:"error",error:"Game rules are not installed yet"}))}async webSocketClose(){this.broadcast({type:"presence",online:this.s.getWebSockets().length})}broadcast(d){for(let w of this.s.getWebSockets())try{w.send(JSON.stringify(d))}catch{}}}
+export class RoomDurableObject {
+  constructor(state, env) { this.s=state; this.e=env; }
+  async fetch(req) {
+    const u=new URL(req.url), roomId=u.pathname.match(/^\\/ws\\/rooms\\/([a-f0-9-]+)$/)?.[1], ticket=u.searchParams.get("ticket");
+    if (!roomId || !ticket || req.headers.get("Upgrade")!=="websocket") return new Response("Unauthorized",{status:401});
+    const hash=await sha(ticket);
+    const grant=await this.e.PLAYHUB_DB.prepare("SELECT room_id,user_id FROM ws_tickets WHERE ticket_hash=? AND expires_at>?").bind(hash,now()).first();
+    if (!grant || grant.room_id!==roomId) return new Response("Ticket invalid",{status:401});
+    const member=await this.e.PLAYHUB_DB.prepare("SELECT 1 ok FROM room_players WHERE room_id=? AND user_id=?").bind(roomId,grant.user_id).first();
+    if (!member) return new Response("Forbidden",{status:403});
+    const room=await this.e.PLAYHUB_DB.prepare("SELECT game_type FROM rooms WHERE id=?").bind(roomId).first();
+    if (!room) return new Response("Room not found",{status:404});
+    await this.e.PLAYHUB_DB.prepare("DELETE FROM ws_tickets WHERE ticket_hash=?").bind(hash).run();
+    const pair=new WebSocketPair(), client=pair[0], server=pair[1];
+    this.s.acceptWebSocket(server);
+    server.serializeAttachment({roomId,userId:grant.user_id,gameType:room.game_type});
+    server.send(JSON.stringify({type:"connected",roomId,gameType:room.game_type}));
+    this.broadcast({type:"presence",online:this.s.getWebSockets().length});
+    return new Response(null,{status:101,webSocket:client});
+  }
+  async webSocketMessage(ws,msg) {
+    if (typeof msg!=="string" || msg.length>4096) { ws.close(1009,"Too large"); return; }
+    let d; try { d=JSON.parse(msg); } catch { ws.send(JSON.stringify({type:"error",error:"invalid_json"})); return; }
+    if (d.type==="ping") { ws.send(JSON.stringify({type:"pong",at:Date.now()})); return; }
+    ws.send(JSON.stringify({type:"error",error:"game_rules_not_installed"}));
+  }
+  async webSocketClose() { this.broadcast({type:"presence",online:this.s.getWebSockets().length}); }
+  broadcast(d) { for (const w of this.s.getWebSockets()) try { w.send(JSON.stringify(d)); } catch {} }
+}
