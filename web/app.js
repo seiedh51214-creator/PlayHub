@@ -6,8 +6,40 @@ const state={token:localStorage.getItem("playhub_token")||"",socket:null,pingTim
 const say=(message,kind="info")=>{const el=$("#notice");el.textContent=message;el.dataset.kind=kind};
 async function call(path,options={}){const headers={"Content-Type":"application/json"};if(state.token)headers.Authorization="Bearer "+state.token;const response=await fetch(API+path,{...options,headers});const data=await response.json().catch(()=>({}));if(!response.ok)throw Error(data.error||"ارتباط با سرور ناموفق بود");return data}
 function closeSocket(){if(state.pingTimer)clearInterval(state.pingTimer);state.pingTimer=null;if(state.socket){state.socket.close(1000,"client navigation");state.socket=null}state.roomId=null;$("#room-live")?.remove()}
-async function connectRoom(roomId){closeSocket();const ticket=await call("/api/v1/rooms/"+roomId+"/ticket",{method:"POST",body:"{}"});const socket=new WebSocket(ticket.websocketUrl);state.socket=socket;state.roomId=roomId;const live=document.createElement("div");live.id="room-live";live.className="notice";const meta=document.createElement("div");meta.id="room-meta";meta.textContent="در حال اتصال زنده به اتاق…";live.append(meta);const table=document.createElement("div");table.id="uno-table";live.append(table);$("#lobby").prepend(live);socket.addEventListener("open",()=>{meta.textContent="اتصال زنده برقرار شد؛ منتظر بازیکنان دیگر هستیم.";live.dataset.kind="ok";state.pingTimer=setInterval(()=>{if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:"ping"}))},20000);say("به اتاق متصل شدی.","ok")});socket.addEventListener("message",event=>{let msg;try{msg=JSON.parse(event.data)}catch{return}if(msg.type==="connected")meta.textContent="اتصال برقرار است · شناسه اتاق: "+msg.roomId;if(msg.type==="presence")meta.textContent="بازیکنان آنلاین: "+msg.online;if(msg.type==="waiting")meta.textContent=msg.reason==="chess_engine_not_deployed"?"موتور آنلاین شطرنج هنوز منتشر نشده است.":"منتظر ورود بازیکنان دیگر هستیم.";if(msg.type==="game_state")renderUno(table,msg);if(msg.type==="error")say(msg.error,"error")});socket.addEventListener("close",()=>{if(state.socket===socket){if(state.pingTimer)clearInterval(state.pingTimer);state.pingTimer=null;meta.textContent="اتصال اتاق قطع شد؛ برای ورود دوباره روی ورود بزن.";live.dataset.kind="error";state.socket=null}});socket.addEventListener("error",()=>{meta.textContent="اتصال زنده برقرار نشد. وضعیت سرور را بررسی کن.";live.dataset.kind="error"})}
+async function connectRoom(roomId){closeSocket();const ticket=await call("/api/v1/rooms/"+roomId+"/ticket",{method:"POST",body:"{}"});const socket=new WebSocket(ticket.websocketUrl);state.socket=socket;state.roomId=roomId;const live=document.createElement("div");live.id="room-live";live.className="notice";const meta=document.createElement("div");meta.id="room-meta";meta.textContent="در حال اتصال زنده به اتاق…";live.append(meta);const table=document.createElement("div");table.id="uno-table";live.append(table);$("#lobby").prepend(live);socket.addEventListener("open",()=>{meta.textContent="اتصال زنده برقرار شد؛ منتظر بازیکنان دیگر هستیم.";live.dataset.kind="ok";state.pingTimer=setInterval(()=>{if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:"ping"}))},20000);say("به اتاق متصل شدی.","ok")});socket.addEventListener("message",event=>{let msg;try{msg=JSON.parse(event.data)}catch{return}if(msg.type==="connected")meta.textContent="اتصال برقرار است · شناسه اتاق: "+msg.roomId;if(msg.type==="presence")meta.textContent="بازیکنان آنلاین: "+msg.online;if(msg.type==="waiting")meta.textContent=msg.reason==="chess_engine_not_deployed"?"موتور آنلاین شطرنج هنوز منتشر نشده است.":"منتظر ورود بازیکنان دیگر هستیم.";if(msg.type==="game_state"){if(msg.gameType==="chess")renderChess(table,msg);else renderUno(table,msg)}if(msg.type==="error")say(msg.error,"error")});socket.addEventListener("close",()=>{if(state.socket===socket){if(state.pingTimer)clearInterval(state.pingTimer);state.pingTimer=null;meta.textContent="اتصال اتاق قطع شد؛ برای ورود دوباره روی ورود بزن.";live.dataset.kind="error";state.socket=null}});socket.addEventListener("error",()=>{meta.textContent="اتصال زنده برقرار نشد. وضعیت سرور را بررسی کن.";live.dataset.kind="error"})}
 function sendUno(action){if(state.socket?.readyState===WebSocket.OPEN)state.socket.send(JSON.stringify({type:"action",actionId:crypto.randomUUID(),action}));}
+function renderChess(target,g){
+  target.replaceChildren();
+  const title=document.createElement("h3");title.textContent="بازی آنلاین شطرنج";target.append(title);
+  const status=document.createElement("p");status.className="uno-status";status.textContent=g.snapshot?.checkmate?"کیش‌ومات · "+(g.winner===state.userId?"شما برنده شدید":"بازیکن مقابل برنده شد"):g.snapshot?.stalemate?"مساوی · پات":g.snapshot?.draw?"بازی مساوی شد":g.currentPlayer===state.userId?"نوبت شماست":"نوبت بازیکن مقابل";target.append(status);
+  const board=document.createElement("div");board.className="chess-board";target.append(board);
+  const rows=g.fen.split(" ")[0].split("/");
+  const pieces={K:"♔",Q:"♕",R:"♖",B:"♗",N:"♘",P:"♙",k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"};
+  const squares=[];
+  rows.forEach((row,ri)=>{let rank=[];for(const c of row){if(/[1-8]/.test(c))for(let i=0;i<Number(c);i++)rank.push("");else rank.push(c)}squares.push(rank)});
+  const black= g.players?.[1]===state.userId;
+  const selected=state.chessSelected||null;
+  const legal=g.legalMoves||[];
+  const fromSquares=new Set(legal.map(m=>m.from));
+  const toSquares=new Set(selected?legal.filter(m=>m.from===selected).map(m=>m.to):[]);
+  const files="abcdefgh";
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+    const rr=black?7-r:r,cc=black?7-c:c,square=files[cc]+(8-rr),piece=squares[rr][cc];
+    const btn=document.createElement("button");btn.type="button";btn.className="chess-square "+((rr+cc)%2?"dark":"light")+(selected===square?" selected":"")+(toSquares.has(square)?" target":"");
+    btn.textContent=pieces[piece]||"";btn.setAttribute("aria-label",square);btn.disabled=g.currentPlayer!==state.userId||g.snapshot?.over;
+    btn.onclick=()=>{
+      if(selected&&toSquares.has(square)){
+        const choices=legal.filter(m=>m.from===selected&&m.to===square);
+        const chosen=choices.find(m=>m.promotion==="q")||choices[0];
+        sendUno({type:"move",move:{from:selected,to:square,...(chosen?.promotion?{promotion:chosen.promotion}:{})}});
+        state.chessSelected=null;return;
+      }
+      if(fromSquares.has(square)){state.chessSelected=square;renderChess(target,g)}else{state.chessSelected=null;renderChess(target,g)}
+    };
+    board.append(btn);
+  }
+  const hint=document.createElement("p");hint.className="uno-opponents";hint.textContent="مهرهٔ سفید: بازیکن اول · مهرهٔ سیاه: بازیکن دوم";target.append(hint);
+}
 function renderUno(target,g){
   target.replaceChildren();
   const title=document.createElement("h3");title.textContent="بازی آنلاین اونو";target.append(title);
