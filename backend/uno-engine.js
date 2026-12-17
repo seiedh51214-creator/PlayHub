@@ -188,11 +188,10 @@ export function unoAction(g, id, action) {
     return { ok: true };
   }
 
-  if (action.type !== "play" || !Number.isInteger(action.index) ||
-      action.index < 0 || action.index >= hand.length) return { ok: false, error: "invalid_action" };
+  if (action.type !== "play") return { ok: false, error: "invalid_action" };
+  if (!Number.isInteger(action.index) || action.index < 0 || action.index >= hand.length) return { ok: false, error: "invalid_card_index" };
   if (g.drawn === id && action.index !== hand.length - 1) return { ok: false, error: "must_play_drawn_card" };
 
-  if (!Number.isInteger(action.index) || action.index < 0 || action.index >= hand.length) return { ok: false, error: "invalid_card_index" };
   const card = hand[action.index];
   const previousColor = g.color;
   if (!canPlay(card, topCard(g), g.color)) return { ok: false, error: "illegal_card" };
