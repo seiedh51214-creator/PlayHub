@@ -119,6 +119,15 @@ jobs:
           console.log("PASS: Cloudflare Worker + D1 + guest auth + room lifecycle + WebSocket ticket + Telegram webhook");
           JS
 
+      - name: Validate web and Worker JavaScript syntax
+        run: |
+          node --check web/app.js
+          node --check backend/worker.js
+          node --check backend/uno-engine.js
+
+      - name: Verify real-time two-player UNO gameplay
+        run: node backend/realtime-smoke-test.mjs
+
       - name: Build APK
         run: |
           cd extracted/PlayHub-Native-Android
