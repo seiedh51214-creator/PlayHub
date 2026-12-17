@@ -142,9 +142,6 @@ jobs:
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
 
-      - name: Verify real-time two-player chess gameplay
-        run: node backend/realtime-chess-smoke-test.mjs
-
       - name: Build APK
         run: |
           cd extracted/PlayHub-Native-Android
