@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -127,6 +127,20 @@ jobs:
 
       - name: Verify real-time two-player UNO gameplay
         run: node backend/realtime-smoke-test.mjs
+
+      - name: Bundle Worker with chess.js and publish bundle to branch
+        run: |
+          set -e
+          npx --yes esbuild@0.25.12 backend/worker.js --bundle --format=esm --platform=browser --target=es2022 --outfile=backend/worker.bundle.js
+          node --check backend/worker.bundle.js
+          test -s backend/worker.bundle.js
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backend/worker.bundle.js
+          if ! git diff --cached --quiet; then
+            git commit -m "Build Cloudflare Worker bundle [skip ci]"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
 
       - name: Build APK
         run: |
