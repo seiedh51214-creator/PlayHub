@@ -86,7 +86,7 @@ export class RoomDurableObject {
       const key=a.userId+":"+d.actionId;
       if (game.seen.includes(key)) { ws.send(JSON.stringify({type:"action_ack",actionId:d.actionId,duplicate:true,seq:game.seq})); this.sendState(ws,game,a.userId); return; }
       const before=JSON.stringify(game.state);
-      const result=unoAction(game.state,a.userId,d.action);
+      let result; try { result=unoAction(game.state,a.userId,d.action); } catch (error) { console.error("UNO action rejected",error); ws.send(JSON.stringify({type:"error",error:"invalid_action",actionId:d.actionId})); return; }
       if (!result.ok) { ws.send(JSON.stringify({type:"error",error:result.error||"illegal_action",actionId:d.actionId})); return; }
       if (before===JSON.stringify(game.state)) { ws.send(JSON.stringify({type:"error",error:"no_state_change"})); return; }
       game.seq++;
