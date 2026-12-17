@@ -192,6 +192,7 @@ export function unoAction(g, id, action) {
       action.index < 0 || action.index >= hand.length) return { ok: false, error: "invalid_action" };
   if (g.drawn === id && action.index !== hand.length - 1) return { ok: false, error: "must_play_drawn_card" };
 
+  if (!Number.isInteger(action.index) || action.index < 0 || action.index >= hand.length) return { ok: false, error: "invalid_card_index" };
   const card = hand[action.index];
   const previousColor = g.color;
   if (!canPlay(card, topCard(g), g.color)) return { ok: false, error: "illegal_card" };
