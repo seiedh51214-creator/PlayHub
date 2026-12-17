@@ -5,6 +5,7 @@ import {
   createChessGame, applyChessMove, serializeChessGame, restoreChessGame, createUnoGame, unoLegalMoves, unoAction,
   UNO_COLORS, UNO_CARD_TYPES
 } from "./engine.mjs";
+import { createUnoGame as createWorkerUnoGame, unoAction as workerUnoAction, unoLegalMoves as workerUnoLegalMoves } from "../backend/uno-engine.js";
 
 const card = (color, type) => ({ color, type });
 function controlledUno() {
@@ -300,4 +301,14 @@ test("UNO final Wild Draw Four allows accept or successful challenge resolution"
   assert.equal(unoAction(challenged, "a", { type: "play", index: 0, color: "green" }).winner, "a");
   assert.equal(unoAction(challenged, "b", { type: "challenge" }).challenge, "failed");
   assert.equal(challenged.winner, "a");
+});
+
+
+test("Standalone Worker UNO module starts games and enforces turn ownership", () => {
+  const game = createWorkerUnoGame(["host", "guest"]);
+  assert.equal(game.hands.host.length, 7);
+  assert.equal(game.hands.guest.length, 7);
+  assert.equal(workerUnoLegalMoves(game, "host").length > 0, true);
+  assert.equal(workerUnoAction(game, "guest", { type: "draw" }).error, "out_of_turn");
+  assert.equal(workerUnoAction(game, "host", { type: "play", index: 999 }).error, "invalid_card_index");
 });
