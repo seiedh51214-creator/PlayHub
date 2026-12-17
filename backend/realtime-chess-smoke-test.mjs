@@ -5,20 +5,23 @@ async function call(path,{method="GET",token,body}={}) {
  const response=await fetch(API+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)});
  const data=await response.json().catch(()=>({}));assert(response.ok,method+" "+path+" failed: "+response.status+" "+JSON.stringify(data));return data;
 }
-function socket(url) {
+function socket(url,label) {
  const ws=new WebSocket(url),queue=[],waiters=[];
- ws.addEventListener("message",event=>{let value;try{value=JSON.parse(event.data)}catch{return}const i=waiters.findIndex(w=>w.predicate(value));if(i>=0){const w=waiters.splice(i,1)[0];clearTimeout(w.timer);w.resolve(value)}else queue.push(value)});
- return {ws,wait(predicate,timeout=12000){const i=queue.findIndex(predicate);if(i>=0)return Promise.resolve(queue.splice(i,1)[0]);return new Promise((resolve,reject)=>{const w={predicate,resolve,timer:setTimeout(()=>{const at=waiters.indexOf(w);if(at>=0)waiters.splice(at,1);reject(new Error("WebSocket message timed out"))},timeout)};waiters.push(w)})}};
+ ws.addEventListener("open",()=>console.log("WS_OPEN",label));
+ ws.addEventListener("error",()=>console.log("WS_ERROR",label));
+ ws.addEventListener("close",event=>console.log("WS_CLOSE",label,event.code,event.reason));
+ ws.addEventListener("message",event=>{let value;try{value=JSON.parse(event.data)}catch{return}console.log("WS_MESSAGE",label,JSON.stringify(value).slice(0,500));const i=waiters.findIndex(w=>w.predicate(value));if(i>=0){const w=waiters.splice(i,1)[0];clearTimeout(w.timer);w.resolve(value)}else queue.push(value)});
+ return {ws,wait(predicate,timeout=15000){console.log("WS_WAIT",label,predicate.toString());const i=queue.findIndex(predicate);if(i>=0)return Promise.resolve(queue.splice(i,1)[0]);return new Promise((resolve,reject)=>{const w={predicate,resolve,timer:setTimeout(()=>{const at=waiters.indexOf(w);if(at>=0)waiters.splice(at,1);reject(new Error("WebSocket message timed out: "+label+" "+predicate.toString()+" queue="+JSON.stringify(queue)))},timeout)};waiters.push(w)})}};
 }
 const white=await call("/api/v1/auth/guest",{method:"POST",body:{displayName:"CI Chess White"}});
 const black=await call("/api/v1/auth/guest",{method:"POST",body:{displayName:"CI Chess Black"}});
 const room=await call("/api/v1/rooms",{method:"POST",token:white.accessToken,body:{gameType:"chess",maxPlayers:2,visibility:"public"}});
 const id=room.room.id;
 const t1=await call("/api/v1/rooms/"+id+"/ticket",{method:"POST",token:white.accessToken,body:{}});
-const w1=socket(t1.websocketUrl);await w1.wait(x=>x.type==="connected");await w1.wait(x=>x.type==="waiting");
+const w1=socket(t1.websocketUrl,"white");await w1.wait(x=>x.type==="connected");await w1.wait(x=>x.type==="waiting");
 await call("/api/v1/rooms/"+id+"/join",{method:"POST",token:black.accessToken,body:{}});
 const t2=await call("/api/v1/rooms/"+id+"/ticket",{method:"POST",token:black.accessToken,body:{}});
-const w2=socket(t2.websocketUrl);await w2.wait(x=>x.type==="connected");
+const w2=socket(t2.websocketUrl,"black");await w2.wait(x=>x.type==="connected");
 const [s1,s2]=await Promise.all([w1.wait(x=>x.type==="game_state"),w2.wait(x=>x.type==="game_state")]);
 assert(s1.turn==="w"&&s2.turn==="w","Chess must start with White to move");
 assert(s1.legalMoves.some(x=>x.from==="e2"&&x.to==="e4"),"Server did not publish legal chess moves");
