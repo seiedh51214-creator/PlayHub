@@ -56,7 +56,7 @@ export class RoomDurableObject {
     server.serializeAttachment({roomId,userId:grant.user_id,gameType:room.game_type});
     server.send(JSON.stringify({type:"connected",roomId,gameType:room.game_type}));
     const game=await this.s.storage.get("game");
-    if (game?.kind==="uno") this.sendState(server,game,grant.user_id);
+    if (game?.kind==="uno") this.broadcastState(game);
     else server.send(JSON.stringify({type:"waiting",gameType:room.game_type,players:playerIds.length,required:2,reason:room.game_type==="chess"?"chess_engine_not_deployed":"waiting_for_players"}));
     this.broadcast({type:"presence",online:this.s.getWebSockets().length});
     return new Response(null,{status:101,webSocket:client});
