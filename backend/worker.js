@@ -25,7 +25,7 @@ return out({error:"Not Found"},404)
 export class RoomDurableObject {
   constructor(state, env) { this.s=state; this.e=env; }
   async fetch(req) {
-    const u=new URL(req.url), roomId=u.pathname.match(new RegExp("^/ws/rooms/([a-f0-9-]+)$")), ticket=u.searchParams.get("ticket");
+    const u=new URL(req.url), roomId=u.pathname.match(new RegExp("^/ws/rooms/([a-f0-9-]+)$"))?.[1], ticket=u.searchParams.get("ticket");
     if (!roomId || !ticket || req.headers.get("Upgrade")!=="websocket") return new Response("Unauthorized",{status:401});
     const hash=await sha(ticket);
     const grant=await this.e.PLAYHUB_DB.prepare("SELECT room_id,user_id FROM ws_tickets WHERE ticket_hash=? AND expires_at>?").bind(hash,now()).first();
