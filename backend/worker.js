@@ -1,3 +1,4 @@
+import { createUnoGame, unoAction, unoLegalMoves } from "./uno-engine.js";
 const V="0.4.0", H={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Methods":"GET,POST,OPTIONS","Access-Control-Allow-Headers":"Content-Type,Authorization","Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"};
 const out=(x,s=200)=>new Response(JSON.stringify(x),{status:s,headers:H}), now=()=>Math.floor(Date.now()/1000), uid=()=>crypto.randomUUID(), hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");
 async function sha(s){return hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)))}
@@ -9,7 +10,7 @@ async function tgReply(env,chatId,text){return tg(env,"sendMessage",{chat_id:cha
 export default {async fetch(req,e){let u=new URL(req.url),p=u.pathname;if(req.method==="OPTIONS")return new Response(null,{status:204,headers:H});try{
 if(req.method==="GET"&&p==="/")return out({service:"playhub-api",version:V,api:"/api/v1",health:"/health"});
 if(req.method==="GET"&&p==="/health"){let x=await e.PLAYHUB_DB.prepare("SELECT 1 ok").first();return out({status:x?.ok===1?"ok":"degraded",service:"playhub-api",version:V,database:x?.ok===1?"connected":"unavailable",realtime:"enabled"})}
-if(req.method==="GET"&&p==="/api/v1/status")return out({version:V,guestAuth:true,rooms:true,websocket:true,telegramWebhook:true,telegramAuth:false,gameRules:false});
+if(req.method==="GET"&&p==="/api/v1/status")return out({version:V,guestAuth:true,rooms:true,websocket:true,telegramWebhook:true,telegramAuth:false,gameRules:{uno:true,chess:false}});
 if(req.method==="GET"&&p==="/api/v1/games")return out({games:[{id:"uno",minPlayers:2,maxPlayers:4},{id:"chess",minPlayers:2,maxPlayers:2}]});
 if(req.method==="POST"&&p==="/api/v1/auth/guest"){let b=await read(req);if(!b)return out({error:"Invalid JSON"},400);let id=uid(),t=now(),token=hex(crypto.getRandomValues(new Uint8Array(32))),name=String(b.displayName||"Guest").trim().slice(0,24)||"Guest";await e.PLAYHUB_DB.prepare("INSERT INTO users(id,provider,provider_user_id,created_at,last_seen_at) VALUES(?,?,?,?,?)").bind(id,"guest",id,t,t).run();await e.PLAYHUB_DB.prepare("INSERT INTO profiles(user_id,display_name,locale,created_at,updated_at) VALUES(?,?,'fa',?,?)").bind(id,name,t,t).run();await e.PLAYHUB_DB.prepare("INSERT INTO auth_sessions(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)").bind(await sha(token),id,t+2592000,t).run();return out({user:{id,displayName:name},accessToken:token,expiresIn:2592000},201)}
 if(req.method==="GET"&&p==="/api/v1/me"){let a=await user(req,e);return a?out({user:{id:a.id,displayName:a.display_name}}):out({error:"Unauthorized"},401)}
@@ -23,30 +24,80 @@ if(p.startsWith("/ws/rooms/")&&req.headers.get("Upgrade")==="websocket")return e
 return out({error:"Not Found"},404)
 }catch(err){console.error(err);return out({error:"Internal server error"},500)}}};
 export class RoomDurableObject {
-  constructor(state, env) { this.s=state; this.e=env; }
+  constructor(state, env) { this.s=state; this.e=env; this.queue=Promise.resolve(); }
+  enqueue(fn) {
+    const task=this.queue.then(fn,fn);
+    this.queue=task.catch(()=>{});
+    return task;
+  }
   async fetch(req) {
-    const u=new URL(req.url), roomId=u.pathname.match(new RegExp("^/ws/rooms/([a-f0-9-]+)$"))?.[1], ticket=u.searchParams.get("ticket");
+    const u=new URL(req.url), roomId=u.pathname.match(/^\\/ws\\/rooms\\/([a-f0-9-]+)$/)?.[1], ticket=u.searchParams.get("ticket");
     if (!roomId || !ticket || req.headers.get("Upgrade")!=="websocket") return new Response("Unauthorized",{status:401});
     const hash=await sha(ticket);
-    const grant=await this.e.PLAYHUB_DB.prepare("SELECT room_id,user_id FROM ws_tickets WHERE ticket_hash=? AND expires_at>?").bind(hash,now()).first();
+    const grant=await this.e.PLAYHUB_DB.prepare("DELETE FROM ws_tickets WHERE ticket_hash=? AND expires_at>? RETURNING room_id,user_id").bind(hash,now()).first();
     if (!grant || grant.room_id!==roomId) return new Response("Ticket invalid",{status:401});
     const member=await this.e.PLAYHUB_DB.prepare("SELECT 1 ok FROM room_players WHERE room_id=? AND user_id=?").bind(roomId,grant.user_id).first();
     if (!member) return new Response("Forbidden",{status:403});
-    const room=await this.e.PLAYHUB_DB.prepare("SELECT game_type FROM rooms WHERE id=?").bind(roomId).first();
+    const room=await this.e.PLAYHUB_DB.prepare("SELECT game_type,status FROM rooms WHERE id=?").bind(roomId).first();
     if (!room) return new Response("Room not found",{status:404});
-    await this.e.PLAYHUB_DB.prepare("DELETE FROM ws_tickets WHERE ticket_hash=?").bind(hash).run();
+    const players=await this.e.PLAYHUB_DB.prepare("SELECT user_id FROM room_players WHERE room_id=? ORDER BY seat").bind(roomId).all();
+    const playerIds=(players.results||[]).map(x=>x.user_id);
+    if (!playerIds.includes(grant.user_id)) return new Response("Forbidden",{status:403});
+    await this.enqueue(async()=>{
+      let game=await this.s.storage.get("game");
+      if (!game && room.game_type==="uno" && playerIds.length>=2) {
+        game={kind:"uno",state:createUnoGame(playerIds),seq:0,seen:[]};
+        await this.s.storage.put("game",game);
+        await this.e.PLAYHUB_DB.prepare("UPDATE rooms SET status='active',updated_at=? WHERE id=? AND status='waiting'").bind(now(),roomId).run();
+      }
+    });
     const pair=new WebSocketPair(), client=pair[0], server=pair[1];
     this.s.acceptWebSocket(server);
     server.serializeAttachment({roomId,userId:grant.user_id,gameType:room.game_type});
     server.send(JSON.stringify({type:"connected",roomId,gameType:room.game_type}));
+    const game=await this.s.storage.get("game");
+    if (game?.kind==="uno") this.sendState(server,game,grant.user_id);
+    else server.send(JSON.stringify({type:"waiting",gameType:room.game_type,players:playerIds.length,required:2,reason:room.game_type==="chess"?"chess_engine_not_deployed":"waiting_for_players"}));
     this.broadcast({type:"presence",online:this.s.getWebSockets().length});
     return new Response(null,{status:101,webSocket:client});
+  }
+  sendState(ws,game,userId) {
+    const g=game.state;
+    const hand=g.hands[userId]||[];
+    const opponents=g.players.filter(id=>id!==userId).map(id=>({id,count:g.hands[id]?.length||0}));
+    ws.send(JSON.stringify({type:"game_state",gameType:"uno",seq:game.seq,players:g.players,currentPlayer:g.players[g.current],direction:g.direction,color:g.color,topCard:g.discard.at(-1),hand,opponents,pending:g.pending,unoPending:g.unoPending,winner:g.winner,drawn:g.drawn,legalMoves:unoLegalMoves(g,userId)}));
+  }
+  broadcastState(game) {
+    for (const ws of this.s.getWebSockets()) {
+      const a=ws.deserializeAttachment();
+      if (a?.userId) try { this.sendState(ws,game,a.userId); } catch {}
+    }
   }
   async webSocketMessage(ws,msg) {
     if (typeof msg!=="string" || msg.length>4096) { ws.close(1009,"Too large"); return; }
     let d; try { d=JSON.parse(msg); } catch { ws.send(JSON.stringify({type:"error",error:"invalid_json"})); return; }
     if (d.type==="ping") { ws.send(JSON.stringify({type:"pong",at:Date.now()})); return; }
-    ws.send(JSON.stringify({type:"error",error:"game_rules_not_installed"}));
+    if (d.type!=="action" || typeof d.actionId!=="string" || !d.actionId || d.actionId.length>100 || !d.action || typeof d.action.type!=="string") {
+      ws.send(JSON.stringify({type:"error",error:"invalid_action_envelope"})); return;
+    }
+    await this.enqueue(async()=>{
+      const a=ws.deserializeAttachment(), game=await this.s.storage.get("game");
+      if (!a?.userId || !game || game.kind!=="uno") { ws.send(JSON.stringify({type:"error",error:"game_not_ready"})); return; }
+      const key=a.userId+":"+d.actionId;
+      if (game.seen.includes(key)) { ws.send(JSON.stringify({type:"action_ack",actionId:d.actionId,duplicate:true,seq:game.seq})); this.sendState(ws,game,a.userId); return; }
+      const before=JSON.stringify(game.state);
+      const result=unoAction(game.state,a.userId,d.action);
+      if (!result.ok) { ws.send(JSON.stringify({type:"error",error:result.error||"illegal_action",actionId:d.actionId})); return; }
+      if (before===JSON.stringify(game.state)) { ws.send(JSON.stringify({type:"error",error:"no_state_change"})); return; }
+      game.seq++;
+      game.seen.push(key);
+      if (game.seen.length>256) game.seen=game.seen.slice(-256);
+      await this.s.storage.put("game",game);
+      await this.e.PLAYHUB_DB.prepare("INSERT INTO game_events(room_id,actor_user_id,event_type,payload_json) VALUES(?,?,?,?)").bind(a.roomId,a.userId,"uno_action",JSON.stringify({actionId:d.actionId,action:d.action,seq:game.seq})).run();
+      ws.send(JSON.stringify({type:"action_ack",actionId:d.actionId,seq:game.seq,result}));
+      this.broadcastState(game);
+      if (game.state.winner) await this.e.PLAYHUB_DB.prepare("UPDATE rooms SET status='finished',updated_at=? WHERE id=?").bind(now(),a.roomId).run();
+    });
   }
   async webSocketClose() { this.broadcast({type:"presence",online:this.s.getWebSockets().length}); }
   broadcast(d) { for (const w of this.s.getWebSockets()) try { w.send(JSON.stringify(d)); } catch {} }
