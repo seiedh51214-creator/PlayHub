@@ -1,4 +1,4 @@
-import { createUnoGame, unoAction, unoLegalMoves } from "./uno-engine.js";
+import { createChessGame, applyChessMove, serializeChessGame, restoreChessGame, createUnoGame, unoAction, unoLegalMoves } from "../games/engine.mjs";
 const V="0.4.0", H={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Methods":"GET,POST,OPTIONS","Access-Control-Allow-Headers":"Content-Type,Authorization","Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"};
 const out=(x,s=200)=>new Response(JSON.stringify(x),{status:s,headers:H}), now=()=>Math.floor(Date.now()/1000), uid=()=>crypto.randomUUID(), hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");
 async function sha(s){return hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s)))}
@@ -45,8 +45,10 @@ export class RoomDurableObject {
     if (!playerIds.includes(grant.user_id)) return new Response("Forbidden",{status:403});
     await this.enqueue(async()=>{
       let game=await this.s.storage.get("game");
-      if (!game && room.game_type==="uno" && playerIds.length>=2) {
-        game={kind:"uno",state:createUnoGame(playerIds),seq:0,seen:[]};
+      if (!game && playerIds.length>=2) {
+        game=room.game_type==="uno"
+          ? {kind:"uno",state:createUnoGame(playerIds),players:playerIds,seq:0,seen:[]}
+          : {kind:"chess",state:serializeChessGame(createChessGame()),players:playerIds,seq:0,seen:[],finished:false,winner:null};
         await this.s.storage.put("game",game);
         await this.e.PLAYHUB_DB.prepare("UPDATE rooms SET status='active',updated_at=? WHERE id=? AND status='waiting'").bind(now(),roomId).run();
       }
@@ -62,10 +64,17 @@ export class RoomDurableObject {
     return new Response(null,{status:101,webSocket:client});
   }
   sendState(ws,game,userId) {
-    const g=game.state;
-    const hand=g.hands[userId]||[];
-    const opponents=g.players.filter(id=>id!==userId).map(id=>({id,count:g.hands[id]?.length||0}));
-    ws.send(JSON.stringify({type:"game_state",gameType:"uno",seq:game.seq,players:g.players,currentPlayer:g.players[g.current],direction:g.direction,color:g.color,topCard:g.discard.at(-1),hand,opponents,pending:g.pending,unoPending:g.unoPending,winner:g.winner,drawn:g.drawn,legalMoves:unoLegalMoves(g,userId)}));
+    if (game.kind==="uno") {
+      const g=game.state, hand=g.hands[userId]||[];
+      const opponents=g.players.filter(id=>id!==userId).map(id=>({id,count:g.hands[id]?.length||0}));
+      ws.send(JSON.stringify({type:"game_state",gameType:"uno",seq:game.seq,players:g.players,currentPlayer:g.players[g.current],direction:g.direction,color:g.color,topCard:g.discard.at(-1),hand,opponents,pending:g.pending,unoPending:g.unoPending,winner:g.winner,drawn:g.drawn,legalMoves:unoLegalMoves(g,userId)}));
+      return;
+    }
+    if (game.kind==="chess") {
+      const session=restoreChessGame(game.state), turn=session.game.turn();
+      const currentPlayer=game.players[turn==="w"?0:1];
+      ws.send(JSON.stringify({type:"game_state",gameType:"chess",seq:game.seq,players:game.players,currentPlayer,fen:session.game.fen(),turn,legalMoves:session.game.moves({verbose:true}),snapshot:session.snapshot(),winner:game.winner||null}));
+    }
   }
   broadcastState(game) {
     for (const ws of this.s.getWebSockets()) {
@@ -82,21 +91,42 @@ export class RoomDurableObject {
     }
     await this.enqueue(async()=>{
       const a=ws.deserializeAttachment(), game=await this.s.storage.get("game");
-      if (!a?.userId || !game || game.kind!=="uno") { ws.send(JSON.stringify({type:"error",error:"game_not_ready"})); return; }
+      if (!a?.userId || !game) { ws.send(JSON.stringify({type:"error",error:"game_not_ready"})); return; }
       const key=a.userId+":"+d.actionId;
       if (game.seen.includes(key)) { ws.send(JSON.stringify({type:"action_ack",actionId:d.actionId,duplicate:true,seq:game.seq})); this.sendState(ws,game,a.userId); return; }
-      const before=JSON.stringify(game.state);
-      let result; try { result=unoAction(game.state,a.userId,d.action); } catch (error) { console.error("UNO action rejected",error); ws.send(JSON.stringify({type:"error",error:"invalid_action",actionId:d.actionId})); return; }
-      if (!result.ok) { ws.send(JSON.stringify({type:"error",error:result.error||"illegal_action",actionId:d.actionId})); return; }
-      if (before===JSON.stringify(game.state)) { ws.send(JSON.stringify({type:"error",error:"no_state_change"})); return; }
-      game.seq++;
+      let result;
+      if (game.kind==="uno") {
+        try { result=unoAction(game.state,a.userId,d.action); }
+        catch (error) { console.error("UNO action rejected",error); ws.send(JSON.stringify({type:"error",error:"invalid_action",actionId:d.actionId})); return; }
+        if (!result.ok) { ws.send(JSON.stringify({type:"error",error:result.error||"illegal_action",actionId:d.actionId})); return; }
+        game.seq++;
+        if (game.state.winner) game.finished=true;
+        game.winner=game.state.winner||null;
+      } else if (game.kind==="chess") {
+        if (game.finished) { ws.send(JSON.stringify({type:"error",error:"game_over",actionId:d.actionId})); return; }
+        const session=restoreChessGame(game.state);
+        const expected=session.game.turn()==="w"?game.players[0]:game.players[1];
+        if (expected!==a.userId) { ws.send(JSON.stringify({type:"error",error:"out_of_turn",actionId:d.actionId})); return; }
+        if (d.action.type!=="move" || !d.action.move || typeof d.action.move.from!=="string" || typeof d.action.move.to!=="string") {
+          ws.send(JSON.stringify({type:"error",error:"invalid_move",actionId:d.actionId})); return;
+        }
+        result=applyChessMove(session,d.action.move);
+        if (!result.ok) { ws.send(JSON.stringify({type:"error",error:result.error||"illegal_move",actionId:d.actionId})); return; }
+        game.state=serializeChessGame(session);
+        game.seq++;
+        game.finished=session.game.isGameOver();
+        game.winner=session.game.isCheckmate()?game.players[session.game.turn()==="w"?1:0]:null;
+      } else { ws.send(JSON.stringify({type:"error",error:"unsupported_game",actionId:d.actionId})); return; }
       game.seen.push(key);
       if (game.seen.length>256) game.seen=game.seen.slice(-256);
       await this.s.storage.put("game",game);
-      await this.e.PLAYHUB_DB.prepare("INSERT INTO game_events(room_id,actor_user_id,event_type,payload_json) VALUES(?,?,?,?)").bind(a.roomId,a.userId,"uno_action",JSON.stringify({actionId:d.actionId,action:d.action,seq:game.seq})).run();
+      await this.e.PLAYHUB_DB.prepare("INSERT INTO game_events(room_id,actor_user_id,event_type,payload_json) VALUES(?,?,?,?)").bind(a.roomId,a.userId,game.kind+"_action",JSON.stringify({actionId:d.actionId,action:d.action,seq:game.seq})).run();
       ws.send(JSON.stringify({type:"action_ack",actionId:d.actionId,seq:game.seq,result}));
       this.broadcastState(game);
-      if (game.state.winner) await this.e.PLAYHUB_DB.prepare("UPDATE rooms SET status='finished',updated_at=? WHERE id=?").bind(now(),a.roomId).run();
+      if (game.finished) {
+        await this.e.PLAYHUB_DB.prepare("UPDATE rooms SET status='finished',updated_at=? WHERE id=?").bind(now(),a.roomId).run();
+        await this.e.PLAYHUB_DB.prepare("INSERT OR IGNORE INTO game_results(id,room_id,winner_user_id,result_json) VALUES(?,?,?,?)").bind(uid(),a.roomId,game.winner,JSON.stringify({gameType:game.kind,seq:game.seq})).run();
+      }
     });
   }
   async webSocketClose() { this.broadcast({type:"presence",online:this.s.getWebSockets().length}); }
