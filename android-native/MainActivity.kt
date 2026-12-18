@@ -1,0 +1,1031 @@
+package com.playhub.games
+
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import kotlinx.coroutines.launch
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+private val Night = Color(0xFF0A1020)
+private val Panel = Color(0xFF141E32)
+private val PanelSoft = Color(0xFF1D2A43)
+private val TextMain = Color(0xFFF4F6FC)
+private val TextMuted = Color(0xFFA8B2C7)
+private val Violet = Color(0xFF9B8CFF)
+private val Teal = Color(0xFF5AD6C8)
+private val Amber = Color(0xFFFFBD75)
+private val Line = Color(0xFF2C3952)
+
+private const val CHESS_IMAGE = "https://images.pexels.com/photos/20992933/pexels-photo-20992933.jpeg?cs=srgb&dl=pexels-amadeo-20992933.jpg&fm=jpg"
+private const val UNO_IMAGE = "https://images.pexels.com/photos/9068986/pexels-photo-9068986.jpeg?cs=srgb&dl=pexels-yankrukov-9068986.jpg&fm=jpg"
+
+private enum class AppPage { HOME, GAMES, ROOMS, PROFILE, ROOM }
+private data class GameInfo(val type: String, val title: String, val subtitle: String, val players: String, val image: String, val accent: Color)
+private data class RoomLine(val user: String, val text: String, val mine: Boolean)
+
+private val defaultGames = listOf(
+    GameInfo("chess", "شطرنج آنلاین", "بازی فکری و رقابتی", "۲ بازیکن", CHESS_IMAGE, Teal),
+    GameInfo("uno", "اونو", "بازی کارتی گروهی", "۲ تا ۴ بازیکن", UNO_IMAGE, Amber)
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { PlayHubTheme { PlayHubApp() } }
+    }
+}
+
+@Composable
+private fun PlayHubTheme(content: @Composable () -> Unit) {
+    val scheme = darkColorScheme(
+        primary = Violet, secondary = Teal, tertiary = Amber,
+        background = Night, surface = Panel, surfaceVariant = PanelSoft,
+        onPrimary = Night, onSecondary = Night, onBackground = TextMain,
+        onSurface = TextMain, onSurfaceVariant = TextMuted, outline = Line
+    )
+    MaterialTheme(colorScheme = scheme) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { content() }
+    }
+}
+
+@Composable
+private fun PlayHubApp() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
+    val clipboard = LocalClipboardManager.current
+    val snackbar = remember { SnackbarHostState() }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+
+    var page by remember { mutableStateOf(AppPage.HOME) }
+    var previousPage by remember { mutableStateOf(AppPage.HOME) }
+    var currentUser by remember { mutableStateOf<PlayHubUser?>(null) }
+    var serverOnline by remember { mutableStateOf(false) }
+    var serverStatus by remember { mutableStateOf("در حال بررسی سرور") }
+    var games by remember { mutableStateOf(defaultGames) }
+    var rooms by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var isBusy by remember { mutableStateOf(false) }
+
+    var showLogin by remember { mutableStateOf(false) }
+    var showProfile by remember { mutableStateOf(false) }
+    var loginPhone by remember { mutableStateOf("") }
+    var loginCode by remember { mutableStateOf("") }
+    var loginStatus by remember { mutableStateOf("برای ورود، شماره موبایل را وارد کن.") }
+    var loginBusy by remember { mutableStateOf(false) }
+
+    var roomIdInput by remember { mutableStateOf("") }
+    var manualGameType by remember { mutableStateOf("chess") }
+    var roomVisibility by remember { mutableStateOf("public") }
+    var activeRoomId by remember { mutableStateOf<String?>(null) }
+    var activeGameType by remember { mutableStateOf("chess") }
+    var socket by remember { mutableStateOf<WebSocket?>(null) }
+    var roomStatus by remember { mutableStateOf("در انتظار اتصال") }
+    var roomMessages by remember { mutableStateOf<List<RoomLine>>(emptyList()) }
+    var roomChatText by remember { mutableStateOf("") }
+    var gameState by remember { mutableStateOf<JSONObject?>(null) }
+    var selectedChessSquare by remember { mutableStateOf<String?>(null) }
+    var lastGameSeq by remember { mutableIntStateOf(-1) }
+
+    fun notify(message: String) {
+        scope.launch { snackbar.showSnackbar(message) }
+    }
+
+    suspend fun refreshRooms() {
+        if (currentUser == null) return
+        try {
+            val result = PlayHubApi.listRooms(context)
+            val array = result.optJSONArray("rooms") ?: JSONArray()
+            rooms = (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+        } catch (e: Exception) {
+            notify(e.message ?: "دریافت اتاق‌ها ناموفق بود.")
+        }
+    }
+
+    suspend fun connectRoom(id: String, gameType: String, joinFirst: Boolean) {
+        if (currentUser == null) {
+            showLogin = true
+            return
+        }
+        isBusy = true
+        try {
+            if (joinFirst) PlayHubApi.joinRoom(context, id)
+            socket?.close(1000, "replace_room")
+            socket = null
+            activeRoomId = id
+            activeGameType = if (gameType == "uno") "uno" else "chess"
+            gameState = null
+            roomMessages = emptyList()
+            selectedChessSquare = null
+            lastGameSeq = -1
+            roomStatus = "در حال دریافت مجوز اتصال امن..."
+            previousPage = page
+            page = AppPage.ROOM
+
+            val listener = object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
+                    mainHandler.post { roomStatus = "متصل به سرور PlayHub" }
+                }
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    val data = try { JSONObject(text) } catch (_: Exception) { return }
+                    val type = data.optString("type")
+                    mainHandler.post {
+                        when (type) {
+                            "connected" -> roomStatus = "اتصال زنده برقرار شد"
+                            "waiting" -> roomStatus = "در انتظار بازیکن (" + data.optInt("players") + "/" + data.optInt("required") + ")"
+                            "presence" -> roomStatus = "بازیکنان آنلاین: " + data.optInt("online")
+                            "game_state" -> {
+                                val seq = data.optInt("seq", -1)
+                                if (seq != lastGameSeq) selectedChessSquare = null
+                                lastGameSeq = seq
+                                gameState = data
+                                roomStatus = "بازی در حال اجرا"
+                            }
+                            "chat_message", "reaction" -> {
+                                val body = data.optString("text").ifBlank { data.optString("emoji") }
+                                roomMessages = (roomMessages + RoomLine(
+                                    data.optString("displayName", "بازیکن"),
+                                    body,
+                                    data.optString("userId") == currentUser?.id
+                                )).takeLast(100)
+                            }
+                            "error" -> roomStatus = "خطا: " + data.optString("error", "حرکت پذیرفته نشد")
+                            "action_ack" -> Unit
+                        }
+                    }
+                }
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
+                    mainHandler.post {
+                        roomStatus = "خطای اتصال: " + (t.message ?: "شبکه در دسترس نیست")
+                        socket = null
+                    }
+                }
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    mainHandler.post { roomStatus = "اتصال بسته شد"; socket = null }
+                }
+            }
+            socket = PlayHubApi.connectToRoom(context, id, listener)
+        } catch (e: Exception) {
+            roomStatus = e.message ?: "اتصال به اتاق ناموفق بود."
+            notify(roomStatus)
+            page = AppPage.ROOMS
+        } finally {
+            isBusy = false
+        }
+    }
+
+    fun sendSocket(payload: JSONObject) {
+        val active = socket
+        if (active == null || !active.send(payload.toString())) notify("اتصال زنده برقرار نیست.")
+    }
+
+    fun sendGameAction(action: JSONObject) {
+        sendSocket(JSONObject().put("type", "action").put("actionId", UUID.randomUUID().toString()).put("action", action))
+    }
+
+    fun leaveRoom() {
+        socket?.close(1000, "user_left")
+        socket = null
+        activeRoomId = null
+        gameState = null
+        roomMessages = emptyList()
+        selectedChessSquare = null
+        roomStatus = "از اتاق خارج شدی"
+        page = AppPage.ROOMS
+    }
+
+    fun createRoom(gameType: String, visibility: String) {
+        if (currentUser == null) { showLogin = true; return }
+        scope.launch {
+            isBusy = true
+            try {
+                val maxPlayers = if (gameType == "chess") 2 else 4
+                val id = PlayHubApi.createRoom(context, gameType, maxPlayers, visibility)
+                connectRoom(id, gameType, false)
+                refreshRooms()
+            } catch (e: Exception) {
+                notify(e.message ?: "ساخت اتاق ناموفق بود.")
+            } finally { isBusy = false }
+        }
+    }
+
+    fun joinRoom(id: String, gameType: String) {
+        if (currentUser == null) { showLogin = true; return }
+        scope.launch { connectRoom(id.trim(), gameType, true) }
+    }
+
+    LaunchedEffect(Unit) {
+        try {
+            val health = PlayHubApi.health(context)
+            serverOnline = health.optString("status", "ok") == "ok"
+            serverStatus = if (serverOnline) "سرور آنلاین است" else "سرور پاسخ نامعتبر داد"
+        } catch (_: Exception) {
+            serverOnline = false
+            serverStatus = "ارتباط با سرور برقرار نشد"
+        }
+        try {
+            val catalog = PlayHubApi.games(context)
+            val list = catalog.optJSONArray("games")
+            if (list != null && list.length() > 0) {
+                val available = (0 until list.length()).mapNotNull { i ->
+                    val item = list.optJSONObject(i) ?: return@mapNotNull null
+                    item.optString("gameType").ifBlank {
+                        item.optString("game_type").ifBlank { item.optString("type").ifBlank { item.optString("id") } }
+                    }
+                }.toSet()
+                val filtered = defaultGames.filter { it.type in available }
+                if (filtered.isNotEmpty()) games = filtered
+            }
+        } catch (_: Exception) {
+            // Keep only the two game engines currently supported by the backend.
+        }
+        try {
+            val user = PlayHubApi.me(context)
+            if (user.provider == "telegram") currentUser = user else PlayHubApi.clearSession(context)
+        } catch (_: Exception) {
+            // Browsing remains available during temporary network failures.
+        }
+    }
+
+    LaunchedEffect(page, currentUser) {
+        if (page == AppPage.ROOMS && currentUser != null) refreshRooms()
+    }
+
+    BackHandler(enabled = page == AppPage.ROOM || showLogin || showProfile) {
+        when {
+            showLogin -> showLogin = false
+            showProfile -> showProfile = false
+            page == AppPage.ROOM -> page = previousPage
+        }
+    }
+
+    Scaffold(
+        containerColor = Night,
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            if (page != AppPage.ROOM) {
+                NavigationBar(containerColor = Panel, contentColor = TextMain) {
+                    NavigationBarItem(page == AppPage.HOME, { page = AppPage.HOME }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("خانه") })
+                    NavigationBarItem(page == AppPage.GAMES, { page = AppPage.GAMES }, icon = { Icon(Icons.Default.Gamepad, null) }, label = { Text("بازی‌ها") })
+                    NavigationBarItem(page == AppPage.ROOMS, { page = AppPage.ROOMS }, icon = { Icon(Icons.Default.Groups, null) }, label = { Text("اتاق‌ها") })
+                    NavigationBarItem(page == AppPage.PROFILE, { page = AppPage.PROFILE }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("پروفایل") })
+                }
+            }
+        }
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            if (page != AppPage.ROOM) AppHeader(currentUser, serverOnline, serverStatus, { showLogin = true }, { page = AppPage.PROFILE })
+            when (page) {
+                AppPage.HOME -> HomeScreen(
+                    currentUser, games, activeRoomId, isBusy,
+                    onGame = { createRoom(it, "public") },
+                    onPrivate = { createRoom(it, "private") },
+                    onResume = {
+                        val id = activeRoomId
+                        if (id != null) {
+                            if (socket != null) page = AppPage.ROOM
+                            else scope.launch { connectRoom(id, activeGameType, false) }
+                        }
+                    },
+                    onRooms = { page = AppPage.ROOMS }
+                )
+                AppPage.GAMES -> GamesScreen(games, isBusy, { createRoom(it, "public") }, { createRoom(it, "private") })
+                AppPage.ROOMS -> RoomsScreen(
+                    rooms, roomIdInput, { roomIdInput = it }, manualGameType, { manualGameType = it },
+                    isBusy, activeRoomId, { scope.launch { refreshRooms() } },
+                    { joinRoom(roomIdInput, manualGameType) },
+                    { room ->
+                        val type = room.optString("game_type", room.optString("gameType", "chess"))
+                        joinRoom(room.optString("id"), type)
+                    },
+                    { type -> createRoom(type, roomVisibility) },
+                    roomVisibility, { roomVisibility = it },
+                    {
+                        val id = activeRoomId
+                        if (id != null) {
+                            if (socket != null) page = AppPage.ROOM
+                            else scope.launch { connectRoom(id, activeGameType, false) }
+                        }
+                    }
+                )
+                AppPage.PROFILE -> ProfileScreen(
+                    currentUser,
+                    { showLogin = true },
+                    { showProfile = true },
+                    {
+                        socket?.close(1000, "logout")
+                        socket = null
+                        PlayHubApi.clearSession(context)
+                        currentUser = null
+                        activeRoomId = null
+                        gameState = null
+                        roomMessages = emptyList()
+                        notify("از حساب خارج شدی.")
+                    }
+                )
+                AppPage.ROOM -> RoomScreen(
+                    activeRoomId.orEmpty(), activeGameType, roomStatus, gameState, currentUser?.id.orEmpty(),
+                    roomMessages, roomChatText, { roomChatText = it },
+                    {
+                        val text = roomChatText.trim()
+                        if (text.isNotEmpty()) {
+                            sendSocket(JSONObject().put("type", "chat").put("text", text))
+                            roomChatText = ""
+                        }
+                    },
+                    { emoji -> sendSocket(JSONObject().put("type", "reaction").put("emoji", emoji)) },
+                    { sendGameAction(it) },
+                    { page = previousPage },
+                    { leaveRoom() },
+                    { clipboard.setText(AnnotatedString(activeRoomId.orEmpty())); notify("شناسه اتاق کپی شد.") }
+                )
+            }
+        }
+    }
+
+    if (showLogin) {
+        LoginDialog(
+            loginPhone, loginCode, loginStatus, loginBusy,
+            { loginPhone = it.filter(Char::isDigit).take(11) },
+            { loginCode = it.filter(Char::isDigit).take(8) },
+            { if (!loginBusy) showLogin = false },
+            {
+                scope.launch {
+                    loginBusy = true
+                    loginStatus = "در حال ساخت درخواست ورود..."
+                    try {
+                        val url = PlayHubApi.requestTelegramCode(context, loginPhone)
+                        uriHandler.openUri(url)
+                        loginStatus = "ربات تلگرام باز شد. پس از تأیید شماره، کد ۸ رقمی را اینجا وارد کن."
+                    } catch (e: Exception) {
+                        loginStatus = e.message ?: "ارسال درخواست ورود ناموفق بود."
+                    } finally { loginBusy = false }
+                }
+            },
+            {
+                scope.launch {
+                    loginBusy = true
+                    loginStatus = "در حال بررسی کد..."
+                    try {
+                        val session = PlayHubApi.verifyTelegramCode(context, loginCode)
+                        currentUser = session.user
+                        showLogin = false
+                        loginPhone = ""
+                        loginCode = ""
+                        notify("ورود با موفقیت انجام شد.")
+                        if (page == AppPage.ROOMS) refreshRooms()
+                    } catch (e: Exception) {
+                        loginStatus = e.message ?: "کد ورود معتبر نیست."
+                    } finally { loginBusy = false }
+                }
+            }
+        )
+    }
+
+    if (showProfile && currentUser != null) {
+        ProfileSocialDialog(
+            context = context,
+            initialUser = currentUser,
+            onDismiss = { showProfile = false },
+            onSaved = { updated -> currentUser = updated }
+        )
+    }
+}
+
+@Composable
+private fun AppHeader(user: PlayHubUser?, online: Boolean, status: String, onLogin: () -> Unit, onProfile: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(Night).padding(horizontal = 18.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("PlayHub", fontSize = 23.sp, fontWeight = FontWeight.Black, color = TextMain)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(if (online) Icons.Default.Wifi else Icons.Default.WifiOff, null, tint = if (online) Teal else Amber, modifier = Modifier.size(13.dp))
+                Text(status, color = TextMuted, fontSize = 10.sp, maxLines = 1)
+            }
+        }
+        if (user == null) {
+            Button(onClick = onLogin, colors = ButtonDefaults.buttonColors(containerColor = Violet, contentColor = Night), shape = RoundedCornerShape(13.dp)) {
+                Icon(Icons.Default.AccountCircle, null, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("ورود تلگرام", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        } else {
+            OutlinedButton(onClick = onProfile, shape = RoundedCornerShape(13.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Line)) {
+                Icon(Icons.Default.Person, null, tint = Violet, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(user.displayName.take(12), color = TextMain, fontSize = 11.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(
+    user: PlayHubUser?,
+    games: List<GameInfo>,
+    activeRoomId: String?,
+    isBusy: Boolean,
+    onGame: (String) -> Unit,
+    onPrivate: (String) -> Unit,
+    onResume: () -> Unit,
+    onRooms: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = PanelSoft), shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("PLAY TOGETHER · ONLINE", color = Teal, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text(if (user == null) "بازی بعدی‌ات اینجاست." else "خوش برگشتی، " + user.displayName, color = TextMain, fontSize = 21.sp, fontWeight = FontWeight.Black)
+                    Text("اتاق بساز، دوستت را دعوت کن و آنلاین بازی کن.", color = TextMuted, fontSize = 11.sp, lineHeight = 18.sp)
+                    Button(onClick = onRooms, colors = ButtonDefaults.buttonColors(containerColor = Violet, contentColor = Night), shape = RoundedCornerShape(12.dp)) {
+                        Text("مشاهده اتاق‌ها", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                GameArtwork("uno", Modifier.width(112.dp).height(132.dp).clip(RoundedCornerShape(18.dp)))
+            }
+        }
+        if (activeRoomId != null) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF153D3B)), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().clickable { onResume() }) {
+                Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text("بازی فعال داری", color = Teal, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("برای برگشت به اتاق لمس کن", color = TextMuted, fontSize = 10.sp)
+                    }
+                    Text("ادامه بازی  ←", color = TextMain, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        SectionTitle("بازی‌های آنلاین", "فقط بازی‌هایی که سرور PlayHub پشتیبانی می‌کند")
+        games.forEach { game -> GameCard(game, isBusy, { onGame(game.type) }, { onPrivate(game.type) }) }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("دوستانت را به بازی دعوت کن", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("اتاق خصوصی بساز و شناسه‌اش را برای دوستت بفرست.", color = TextMuted, fontSize = 10.sp)
+                }
+                TextButton(onClick = onRooms) { Text("اتاق‌ها", color = Violet) }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun GamesScreen(games: List<GameInfo>, isBusy: Boolean, onGame: (String) -> Unit, onPrivate: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        SectionTitle("کتابخانه بازی", "فهرست بازی‌های فعال PlayHub")
+        games.forEach { game -> GameCard(game, isBusy, { onGame(game.type) }, { onPrivate(game.type) }) }
+        Text("بازی‌های جدید پس از اتصال موتور بازی و سرور به این فهرست اضافه می‌شوند.", color = TextMuted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun SectionTitle(title: String, subtitle: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(title, color = TextMain, fontWeight = FontWeight.Black, fontSize = 18.sp)
+        Text(subtitle, color = TextMuted, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun GameCard(game: GameInfo, isBusy: Boolean, onPlay: () -> Unit, onPrivate: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Box(Modifier.fillMaxWidth().height(154.dp)) {
+                var failed by remember(game.image) { mutableStateOf(false) }
+                if (!failed) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(LocalContext.current).data(game.image).crossfade(true).build(),
+                        contentDescription = game.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                        onError = { failed = true }
+                    )
+                } else {
+                    GameArtwork(game.type, Modifier.fillMaxSize())
+                }
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(64.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000714)))))
+                Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
+                    Text(game.title, color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                    Text(game.subtitle + " · " + game.players, color = Color(0xFFE0E6F2), fontSize = 10.sp)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onPlay, enabled = !isBusy, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Violet, contentColor = Night), shape = RoundedCornerShape(12.dp)) {
+                    Text("اتاق عمومی", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(onClick = onPrivate, enabled = !isBusy, modifier = Modifier.weight(1f), border = androidx.compose.foundation.BorderStroke(1.dp, Line), shape = RoundedCornerShape(12.dp)) {
+                    Text("اتاق خصوصی", color = TextMain, fontSize = 11.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameArtwork(type: String, modifier: Modifier = Modifier) {
+    Canvas(modifier.background(Brush.linearGradient(if (type == "chess") listOf(Color(0xFF183D46), Color(0xFF20264C)) else listOf(Color(0xFF402C58), Color(0xFF1C3551))))) {
+        val w = size.width
+        val h = size.height
+        if (type == "chess") {
+            val tile = w / 8f
+            for (row in 0..7) for (col in 0..7) {
+                drawRect(
+                    color = if ((row + col) % 2 == 0) Color(0xFFB8C6C9).copy(alpha = .22f) else Color(0xFF0B1725).copy(alpha = .4f),
+                    topLeft = androidx.compose.ui.geometry.Offset(w * .24f + col * tile * .56f, h * .26f + row * tile * .48f),
+                    size = androidx.compose.ui.geometry.Size(tile * .56f, tile * .48f)
+                )
+            }
+            drawCircle(Teal.copy(alpha = .22f), radius = w * .28f, center = androidx.compose.ui.geometry.Offset(w * .74f, h * .32f))
+            drawRoundRect(Color(0xFFEAF1F3), topLeft = androidx.compose.ui.geometry.Offset(w * .58f, h * .23f), size = androidx.compose.ui.geometry.Size(w * .11f, h * .4f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * .04f))
+            drawCircle(Color(0xFFEAF1F3), radius = w * .07f, center = androidx.compose.ui.geometry.Offset(w * .635f, h * .2f))
+        } else {
+            val colors = listOf(Color(0xFFFF657D), Color(0xFFFFC75F), Color(0xFF54D5A5), Color(0xFF61A7FF))
+            colors.forEachIndexed { index, color ->
+                val x = w * (.22f + index * .12f)
+                drawRoundRect(color, topLeft = androidx.compose.ui.geometry.Offset(x, h * (.22f + (index % 2) * .08f)), size = androidx.compose.ui.geometry.Size(w * .3f, h * .62f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * .07f))
+                drawRoundRect(Color.White.copy(alpha = .35f), topLeft = androidx.compose.ui.geometry.Offset(x + w * .04f, h * (.29f + (index % 2) * .08f)), size = androidx.compose.ui.geometry.Size(w * .22f, h * .05f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(20f))
+            }
+            drawCircle(Color.White.copy(alpha = .7f), radius = w * .05f, center = androidx.compose.ui.geometry.Offset(w * .72f, h * .2f))
+        }
+    }
+}
+
+@Composable
+private fun RoomsScreen(
+    rooms: List<JSONObject>,
+    roomId: String,
+    onRoomIdChange: (String) -> Unit,
+    gameType: String,
+    onGameTypeChange: (String) -> Unit,
+    isBusy: Boolean,
+    activeRoomId: String?,
+    onRefresh: () -> Unit,
+    onJoin: () -> Unit,
+    onJoinRoom: (JSONObject) -> Unit,
+    onCreate: (String) -> Unit,
+    visibility: String,
+    onVisibility: (String) -> Unit,
+    onResume: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            SectionTitle("اتاق‌های آنلاین", "اتاق بساز یا به بازی دوستانت بپیوند")
+            IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, null, tint = Violet) }
+        }
+        if (activeRoomId != null) {
+            OutlinedButton(onClick = onResume, modifier = Modifier.fillMaxWidth(), border = androidx.compose.foundation.BorderStroke(1.dp, Teal)) {
+                Text("ادامه اتاق فعال", color = Teal)
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("ساخت اتاق جدید", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text("نوع بازی و دسترسی اتاق را انتخاب کن.", color = TextMuted, fontSize = 10.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = gameType == "chess", onClick = { onGameTypeChange("chess") }, label = { Text("شطرنج") })
+                    FilterChip(selected = gameType == "uno", onClick = { onGameTypeChange("uno") }, label = { Text("اونو") })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = visibility == "public", onClick = { onVisibility("public") }, label = { Text("عمومی") })
+                    FilterChip(selected = visibility == "private", onClick = { onVisibility("private") }, label = { Text("خصوصی") })
+                }
+                Button(onClick = { onCreate(gameType) }, enabled = !isBusy, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Violet, contentColor = Night)) {
+                    Text(if (isBusy) "در حال ساخت..." else "ساخت اتاق آنلاین", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("ورود با شناسه اتاق", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                OutlinedTextField(
+                    value = roomId, onValueChange = onRoomIdChange, modifier = Modifier.fillMaxWidth(),
+                    singleLine = true, label = { Text("شناسه UUID اتاق") },
+                    placeholder = { Text("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = gameType == "chess", onClick = { onGameTypeChange("chess") }, label = { Text("شطرنج") })
+                    FilterChip(selected = gameType == "uno", onClick = { onGameTypeChange("uno") }, label = { Text("اونو") })
+                }
+                Button(onClick = onJoin, enabled = !isBusy && roomId.isNotBlank(), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                    Text("پیوستن به اتاق")
+                }
+            }
+        }
+        SectionTitle("اتاق‌های عمومی", "فهرست زنده از سرور PlayHub")
+        if (rooms.isEmpty()) EmptyState("اتاق عمومی فعالی پیدا نشد. اولین اتاق را بساز!")
+        else rooms.forEach { room ->
+            val type = room.optString("game_type", room.optString("gameType", "chess"))
+            Card(colors = CardDefaults.cardColors(containerColor = PanelSoft), shape = RoundedCornerShape(14.dp)) {
+                Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (type == "uno") "اونو" else "شطرنج", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(room.optInt("player_count").toString() + " از " + room.optInt("max_players") + " بازیکن", color = TextMuted, fontSize = 10.sp)
+                        Text(room.optString("id"), color = TextMuted, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Button(onClick = { onJoinRoom(room) }, enabled = !isBusy, shape = RoundedCornerShape(10.dp)) { Text("پیوستن", fontSize = 10.sp) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(message: String) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel).padding(22.dp), contentAlignment = Alignment.Center) {
+        Text(message, color = TextMuted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun ProfileScreen(user: PlayHubUser?, onLogin: () -> Unit, onSocial: () -> Unit, onLogout: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        SectionTitle("حساب PlayHub", "مدیریت پروفایل و دوستان")
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(76.dp).clip(CircleShape).background(PanelSoft), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.AccountCircle, null, tint = Violet, modifier = Modifier.size(48.dp))
+                }
+                if (user == null) {
+                    Text("هنوز وارد حساب نشدی", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("برای ساخت اتاق و بازی آنلاین وارد حساب تلگرامت شو.", color = TextMuted, fontSize = 11.sp)
+                    Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) { Text("ورود با تلگرام") }
+                } else {
+                    Text(user.displayName, color = TextMain, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                    Text("حساب متصل‌شده با تلگرام", color = Teal, fontSize = 11.sp)
+                    Button(onClick = onSocial, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Violet, contentColor = Night)) { Text("پروفایل، دوستان و پیام‌ها") }
+                    OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text("خروج از حساب") }
+                }
+            }
+        }
+        Text("ارتباط امن با سرور PlayHub از طریق HTTPS و اتصال زنده WebSocket انجام می‌شود.", color = TextMuted, fontSize = 10.sp, lineHeight = 17.sp)
+    }
+}
+
+@Composable
+private fun LoginDialog(
+    phone: String, code: String, status: String, busy: Boolean,
+    onPhone: (String) -> Unit, onCode: (String) -> Unit, onDismiss: () -> Unit,
+    onRequestCode: () -> Unit, onVerify: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel,
+        title = { Text("ورود به PlayHub", color = TextMain, fontWeight = FontWeight.Black) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text("شماره موبایل را وارد کن؛ ربات تلگرام برای تأیید حساب باز می‌شود.", color = TextMuted, fontSize = 11.sp, lineHeight = 18.sp)
+                OutlinedTextField(value = phone, onValueChange = onPhone, singleLine = true, label = { Text("شماره موبایل") }, placeholder = { Text("09xxxxxxxxx") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = Modifier.fillMaxWidth())
+                Button(onClick = onRequestCode, enabled = !busy && phone.length == 11, modifier = Modifier.fillMaxWidth()) { Text("دریافت کد از ربات تلگرام") }
+                OutlinedTextField(value = code, onValueChange = onCode, singleLine = true, label = { Text("کد ۸ رقمی") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                Text(status, color = if (status.startsWith("خطا")) Amber else TextMuted, fontSize = 10.sp, lineHeight = 16.sp)
+            }
+        },
+        confirmButton = { Button(onClick = onVerify, enabled = !busy && code.length == 8) { Text(if (busy) "در حال بررسی..." else "تأیید و ورود") } },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("بستن", color = TextMuted) } }
+    )
+}
+
+@Composable
+private fun RoomScreen(
+    roomId: String, gameType: String, status: String, gameState: JSONObject?, userId: String,
+    messages: List<RoomLine>, chatText: String, onChatText: (String) -> Unit,
+    onSendChat: () -> Unit, onReaction: (String) -> Unit, onAction: (JSONObject) -> Unit,
+    onBack: () -> Unit, onLeave: () -> Unit, onCopy: () -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().background(Night).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = TextMain) }
+            Column(Modifier.weight(1f)) {
+                Text(if (gameType == "uno") "اتاق اونو" else "اتاق شطرنج", color = TextMain, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                Text(status, color = Teal, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = onCopy) { Icon(Icons.Default.ContentCopy, null, tint = Violet) }
+            TextButton(onClick = onLeave) { Text("خروج", color = Amber, fontSize = 11.sp) }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp).clip(RoundedCornerShape(12.dp)).background(Panel).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("شناسه اتاق", color = TextMuted, fontSize = 9.sp)
+            Spacer(Modifier.width(8.dp))
+            Text(roomId, color = TextMain, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        }
+        if (gameState == null) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircularProgressIndicator(color = Violet)
+                    Text("در انتظار آماده‌شدن بازی و اتصال بازیکنان...", color = TextMuted, fontSize = 11.sp)
+                }
+            }
+        } else {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (gameType == "uno") UnoBoard(gameState, userId, onAction) else ChessBoard(gameState, userId, onAction)
+            }
+        }
+        Column(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("گفت‌وگوی اتاق", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            LazyColumn(Modifier.fillMaxWidth().heightIn(min = 40.dp, max = 120.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                if (messages.isEmpty()) item { Text("هنوز پیامی نیست؛ اولین پیام را بفرست.", color = TextMuted, fontSize = 9.sp) }
+                items(messages) { line ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (line.mine) Arrangement.Start else Arrangement.End) {
+                        Column(Modifier.clip(RoundedCornerShape(10.dp)).background(if (line.mine) Color(0xFF273354) else PanelSoft).padding(horizontal = 9.dp, vertical = 6.dp)) {
+                            Text(line.user, color = if (line.mine) Violet else Teal, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text(line.text, color = TextMain, fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                items(listOf("👍", "❤️", "😂", "😮", "👏")) { emoji ->
+                    Surface(onClick = { onReaction(emoji) }, color = PanelSoft, shape = CircleShape) {
+                        Text(emoji, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), fontSize = 16.sp)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                OutlinedTextField(value = chatText, onValueChange = onChatText, modifier = Modifier.weight(1f), singleLine = true, placeholder = { Text("پیام بنویس...") })
+                IconButton(onClick = onSendChat, enabled = chatText.isNotBlank()) { Icon(Icons.Default.Send, null, tint = if (chatText.isNotBlank()) Violet else TextMuted) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnoBoard(state: JSONObject, userId: String, onAction: (JSONObject) -> Unit) {
+    var pending by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    val hand = state.optJSONArray("hand") ?: JSONArray()
+    val legal = state.optJSONArray("legalMoves") ?: JSONArray()
+    val top = state.optJSONObject("topCard")
+    val color = state.optString("color")
+    val current = state.optString("currentPlayer")
+    val winner = state.optString("winner")
+    val pendingDraw = state.optJSONObject("pending")
+
+    fun isLegalPlay(index: Int): Boolean = (0 until legal.length()).any {
+        val item = legal.optJSONObject(it)
+        item?.optString("type") == "play" && item.optInt("index", -1) == index
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    when {
+                        winner.isNotBlank() -> if (winner == userId) "برنده شدی!" else "بازی تمام شد"
+                        current == userId -> "نوبت توست"
+                        else -> "در انتظار حرکت حریف..."
+                    },
+                    color = if (current == userId) Teal else TextMain,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 15.sp
+                )
+                Text("رنگ فعال: " + unoColorName(color), color = TextMuted, fontSize = 10.sp)
+                if (pendingDraw != null) Text("جریمه در انتظار: " + pendingDraw.optInt("count") + " کارت", color = Amber, fontSize = 10.sp)
+                if (state.optString("unoPending").isNotBlank()) Text("یکی از بازیکنان باید UNO را اعلام کند.", color = Amber, fontSize = 10.sp)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("کارت روی زمین", color = TextMuted, fontSize = 9.sp)
+                UnoCard(top, Modifier.width(82.dp).height(120.dp))
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("دسته کارت", color = TextMuted, fontSize = 9.sp)
+                Box(Modifier.width(82.dp).height(120.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(Violet, Color(0xFF344C87)))).border(3.dp, Color(0xFFD7D0FF), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                    Text("UNO", color = TextMain, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                }
+            }
+        }
+        Text("دست تو · " + hand.length() + " کارت", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(vertical = 5.dp)) {
+            items((0 until hand.length()).toList()) { index ->
+                val card = hand.optJSONObject(index)
+                val canPlay = isLegalPlay(index)
+                Box(Modifier.alpha(if (canPlay) 1f else .45f).clickable(enabled = canPlay && winner.isBlank()) {
+                    val type = card?.optString("type").orEmpty()
+                    if (type == "wild" || type == "wild4") pending = "play" to index
+                    else onAction(JSONObject().put("type", "play").put("index", index))
+                }) {
+                    UnoCard(card, Modifier.width(72.dp).height(108.dp), canPlay)
+                }
+            }
+        }
+        val labels = mapOf("draw" to "کشیدن کارت", "pass" to "رد نوبت", "accept" to "پذیرفتن جریمه", "challenge" to "چالش +۴", "callUno" to "اعلام UNO", "catchUno" to "گرفتن UNO")
+        val actionItems = (0 until legal.length()).mapNotNull { legal.optJSONObject(it) }
+        actionItems.filter { it.optString("type") != "play" }.forEach { move ->
+            val type = move.optString("type")
+            val index = move.optInt("index", -1)
+            val card = if (index >= 0) hand.optJSONObject(index) else null
+            val label = if (type == "stack") "ادامه زنجیره جریمه" else labels[type] ?: return@forEach
+            OutlinedButton(
+                onClick = {
+                    if (type == "stack" && card?.optString("type") == "wild4") pending = "stack" to index
+                    else {
+                        val action = JSONObject().put("type", type)
+                        if (type == "stack") action.put("index", index)
+                        onAction(action)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = winner.isBlank()
+            ) { Text(label) }
+        }
+        if (pending != null) {
+            AlertDialog(
+                onDismissRequest = { pending = null },
+                containerColor = Panel,
+                title = { Text("رنگ بعدی را انتخاب کن", color = TextMain) },
+                text = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("red", "yellow", "green", "blue").forEach { c ->
+                            Box(Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(10.dp)).background(unoColor(c)).clickable {
+                                val selected = pending!!
+                                onAction(JSONObject().put("type", selected.first).put("index", selected.second).put("color", c))
+                                pending = null
+                            })
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { pending = null }) { Text("لغو") } }
+            )
+        }
+    }
+}
+
+@Composable
+private fun UnoCard(card: JSONObject?, modifier: Modifier = Modifier, playable: Boolean = false) {
+    val type = card?.optString("type").orEmpty()
+    val color = card?.optString("color").orEmpty().ifBlank { "wild" }
+    val title = when (type) {
+        "skip" -> "رد نوبت"
+        "reverse" -> "برعکس"
+        "draw2" -> "+۲"
+        "wild" -> "تغییر رنگ"
+        "wild4" -> "+۴"
+        else -> type.ifBlank { "—" }
+    }
+    Box(modifier.clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(unoColor(color), unoColor(color).copy(alpha = .72f)))).border(if (playable) 3.dp else 1.dp, if (playable) Teal else Color.White.copy(alpha = .6f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, color = if (color == "yellow") Night else Color.White, fontWeight = FontWeight.Black, fontSize = 14.sp)
+            Text(unoColorName(color), color = if (color == "yellow") Night.copy(alpha = .75f) else Color.White.copy(alpha = .8f), fontSize = 8.sp)
+        }
+    }
+}
+
+private fun unoColor(color: String): Color = when (color) {
+    "red" -> Color(0xFFED596D)
+    "yellow" -> Color(0xFFFFCE5B)
+    "green" -> Color(0xFF2FBA88)
+    "blue" -> Color(0xFF4E83E8)
+    else -> Color(0xFF7667D8)
+}
+
+private fun unoColorName(color: String): String = when (color) {
+    "red" -> "قرمز"
+    "yellow" -> "زرد"
+    "green" -> "سبز"
+    "blue" -> "آبی"
+    else -> "رنگ آزاد"
+}
+
+@Composable
+private fun ChessBoard(state: JSONObject, userId: String, onAction: (JSONObject) -> Unit) {
+    var selected by remember { mutableStateOf<String?>(null) }
+    val players = state.optJSONArray("players") ?: JSONArray()
+    val myIndex = (0 until players.length()).indexOfFirst { players.optString(it) == userId }
+    val blackSide = myIndex == 1
+    val turn = state.optString("turn", "w")
+    val current = state.optString("currentPlayer")
+    val board = parseFen(state.optString("fen"))
+    val legal = state.optJSONArray("legalMoves") ?: JSONArray()
+    val legalList = (0 until legal.length()).mapNotNull { legal.optJSONObject(it) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(if (state.optString("winner").isNotBlank()) "بازی تمام شد" else if (current == userId) "نوبت توست" else "نوبت حریف", color = if (current == userId) Teal else TextMain, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(if (turn == "w") "مهره سفید" else "مهره سیاه", color = TextMuted, fontSize = 10.sp)
+            }
+        }
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(2.dp, Line, RoundedCornerShape(10.dp))) {
+            for (visualRow in 0..7) {
+                Row(Modifier.fillMaxWidth()) {
+                    for (visualCol in 0..7) {
+                        val row = if (blackSide) 7 - visualRow else visualRow
+                        val col = if (blackSide) 7 - visualCol else visualCol
+                        val square = ('a'.code + col).toChar().toString() + (8 - row)
+                        val piece = board.getOrNull(row)?.getOrNull(col)
+                        val isSelected = selected == square
+                        val isTarget = selected != null && legalList.any { it.optString("from") == selected && it.optString("to") == square }
+                        val light = (row + col) % 2 == 0
+                        Box(
+                            Modifier.weight(1f).aspectRatio(1f)
+                                .background(if (isSelected) Violet else if (isTarget) Teal.copy(alpha = .55f) else if (light) Color(0xFFD9DDE7) else Color(0xFF56627A))
+                                .clickable {
+                                    if (current != userId || state.optString("winner").isNotBlank()) return@clickable
+                                    if (selected != null && isTarget) {
+                                        val move = legalList.firstOrNull { it.optString("from") == selected && it.optString("to") == square }
+                                        if (move != null) {
+                                            val payload = JSONObject().put("type", "move").put("move", JSONObject().put("from", move.optString("from")).put("to", move.optString("to")))
+                                            if (move.has("promotion")) payload.getJSONObject("move").put("promotion", "q")
+                                            onAction(payload)
+                                        }
+                                        selected = null
+                                    } else if (piece != null && piece.first == turn) selected = square
+                                    else selected = null
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (piece != null) Text(chessSymbol(piece.first, piece.second), color = if (piece.first == "w") Color.White else Color(0xFF172033), fontSize = 25.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                }
+            }
+        }
+        Text("برای حرکت، مهره خودت و سپس خانه مقصد را لمس کن. اعتبار حرکت در سرور بررسی می‌شود.", color = TextMuted, fontSize = 9.sp, lineHeight = 15.sp)
+    }
+}
+
+private fun parseFen(fen: String): List<List<Pair<String, Char>?>> {
+    val rows = fen.substringBefore(" ").split("/")
+    return rows.map { row ->
+        val cells = mutableListOf<Pair<String, Char>?>()
+        row.forEach { char ->
+            if (char in '1'..'8') repeat(char.digitToInt()) { cells.add(null) }
+            else cells.add((if (char.isUpperCase()) "w" else "b") to char.lowercaseChar())
+        }
+        while (cells.size < 8) cells.add(null)
+        cells.take(8)
+    }
+}
+
+private fun chessSymbol(color: String, type: Char): String = when (color to type) {
+    "w" to 'k' -> "♔"
+    "w" to 'q' -> "♕"
+    "w" to 'r' -> "♖"
+    "w" to 'b' -> "♗"
+    "w" to 'n' -> "♘"
+    "w" to 'p' -> "♙"
+    "b" to 'k' -> "♚"
+    "b" to 'q' -> "♛"
+    "b" to 'r' -> "♜"
+    "b" to 'b' -> "♝"
+    "b" to 'n' -> "♞"
+    "b" to 'p' -> "♟"
+    else -> ""
+}

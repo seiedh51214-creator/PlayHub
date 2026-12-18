@@ -168,3 +168,18 @@
 .game-active .hero,.game-active .account-panel,.game-active .game-grid,.game-active .my-games-panel,.game-active .rooms-panel,.game-active .download-panel{display:none!important}
 .game-active main{padding-top:18px}.game-active footer{display:none}
 @media(max-width:680px){.game-nav-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.game-nav-actions .button{width:100%;padding:0 8px;font-size:11px}.room-chat-compose{gap:6px}.room-chat-compose .button{padding:0 12px}.room-reactions{justify-content:space-between}.reaction-button{flex:1;max-width:52px}}
+
+
+/* PlayHub visual refresh: real game photography instead of emoji/sticker art */
+.hero-art{display:flex;align-items:center;justify-content:center;gap:12px;isolation:isolate}
+.hero-photo{display:block;object-fit:cover;border:1px solid #ffffff35;box-shadow:0 18px 42px #05091488;border-radius:19px}
+.hero-photo-main{width:154px;height:176px;transform:rotate(-5deg)}
+.hero-photo-side{width:98px;height:132px;margin-top:42px;transform:rotate(7deg)}
+.game-icon.image-icon{overflow:hidden;padding:0;transform:none;background:#17243a;border:1px solid #ffffff35}
+.game-icon.image-icon img{display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.game-icon.chess-icon.image-icon{background:#17243a}
+@media(max-width:680px){
+ .hero-art{width:140px;height:150px;left:-4px;transform:scale(.82);opacity:.78;gap:5px}
+ .hero-photo-main{width:90px;height:120px}
+ .hero-photo-side{width:58px;height:88px;margin-top:30px}
+}
