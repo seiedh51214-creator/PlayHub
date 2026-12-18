@@ -62,6 +62,7 @@ const connected = await new Promise((resolve, reject) => {
     try {
       const msg = JSON.parse(String(event.data));
       if (msg.type === "connected") {
+        ws.__connected = true;
         clearTimeout(timeout);
         resolve(msg);
       }
@@ -77,13 +78,7 @@ const connected = await new Promise((resolve, reject) => {
       reject(new Error(`WSS closed before connected (code ${event.code})`));
     }
   });
-  const originalResolve = resolve;
-  // Mark the socket after the connected event is observed.
-  const poll = setInterval(() => {
-    if (ws.readyState === WebSocket.OPEN) ws.__opened = true;
-  }, 50);
-  setTimeout(() => clearInterval(poll), 13000);
-});
+  });
 ws.__connected = true;
 ws.close(1000, "staging smoke test complete");
 console.log(`PASS WSS upgrade + Durable Object handshake (${connected.gameType})`);
