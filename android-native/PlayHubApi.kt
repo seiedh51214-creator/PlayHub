@@ -61,7 +61,7 @@ object PlayHubApi {
         visibility: String = "private"
     ): String {
         require(gameType == "uno" || gameType == "chess") { "نوع بازی معتبر نیست." }
-        require(maxPlayers in 2..if (gameType == "chess") 2 else 4) { "تعداد بازیکنان معتبر نیست." }
+        require(maxPlayers in (2..(if (gameType == "chess") 2 else 4))) { "تعداد بازیکنان معتبر نیست." }
         val payload = JSONObject()
             .put("gameType", gameType)
             .put("maxPlayers", maxPlayers)
@@ -85,7 +85,7 @@ object PlayHubApi {
         val socketUrl = result.getString("websocketUrl")
         val parsed = socketUrl.toHttpUrlOrNull()
             ?: throw IOException("آدرس WebSocket دریافتی معتبر نیست.")
-        require(parsed.isHttps && parsed.scheme == "wss" && parsed.host == "playhub-api.seiedh51214.workers.dev") {
+        require(parsed.scheme == "wss" && parsed.host == "playhub-api.seiedh51214.workers.dev") {
             "سرور آدرس WebSocket خارج از دامنه امن PlayHub برگرداند."
         }
         val request = Request.Builder().url(parsed).header("Origin", "https://seiedh51214-creator.github.io").build()
