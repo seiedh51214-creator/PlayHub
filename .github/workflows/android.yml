@@ -125,7 +125,6 @@ jobs:
               --notes "نسخه اندروید PlayHub."
           else
             gh release create "$TAG_NAME" PlayHub.apk \
-              --prerelease \
               --title "PlayHub Android $TAG_NAME (Test)" \
               --notes "نسخه آزمایشی با امضای Debug. برای نصب تازه است؛ برای به‌روزرسانی روی نسخه قبلی مناسب نیست."
           fi
