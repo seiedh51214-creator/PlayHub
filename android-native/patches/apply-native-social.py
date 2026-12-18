@@ -87,11 +87,11 @@ fun ProfileSocialDialog(
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        containerColor = Color(0xFF191F1B),
-        title = { Text("پروفایل و دوستان", color = Color(0xFFF3F2E9), fontWeight = FontWeight.Black) },
+        containerColor = Color(0xFF171F31),
+        title = { Text("پروفایل و دوستان", color = Color(0xFFF4F6FB), fontWeight = FontWeight.Black) },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 540.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("پروفایل عمومی", color = Color(0xFFC9F269), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("پروفایل عمومی", color = Color(0xFF9B8CFF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(displayName, { displayName = it.take(24) }, label = { Text("نام نمایشی") }, singleLine = true)
                 OutlinedTextField(username, { username = it.take(20) }, label = { Text("نام کاربری") }, singleLine = true)
                 OutlinedTextField(bio, { bio = it.take(160) }, label = { Text("بیوگرافی") }, minLines = 2)
@@ -103,64 +103,64 @@ fun ProfileSocialDialog(
                         finally { busy = false }
                     } },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC9F269), contentColor = Color(0xFF101411))
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B8CFF), contentColor = Color(0xFF0D1220))
                 ) { Text("ذخیره پروفایل") }
-                Text(status, color = Color(0xFF9DA69C), fontSize = 10.sp)
+                Text(status, color = Color(0xFFA5AFC3), fontSize = 10.sp)
 
                 HorizontalDivider(color = Color(0xFF384139))
-                Text("افزودن دوست با نام کاربری", color = Color(0xFFC9F269), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("افزودن دوست با نام کاربری", color = Color(0xFF9B8CFF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(friendName, { friendName = it.take(21) }, label = { Text("@username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Button(enabled = friendName.isNotBlank() && !busy, onClick = { busy = true; scope.launch {
                     try { PlayHubApi.sendFriendRequest(context, friendName); friendName = ""; status = "درخواست دوستی ارسال شد."; reload() }
                     catch (e: Exception) { status = e.message ?: "ارسال درخواست ناموفق بود." }
                     finally { busy = false }
-                } }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC9F269), contentColor = Color(0xFF101411))) { Text("ارسال درخواست دوستی") }
+                } }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B8CFF), contentColor = Color(0xFF0D1220))) { Text("ارسال درخواست دوستی") }
 
                 HorizontalDivider(color = Color(0xFF384139))
-                Text("درخواست‌های دریافتی", color = Color(0xFFC9F269), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("درخواست‌های دریافتی", color = Color(0xFF9B8CFF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 val incoming = data.optJSONArray("incoming") ?: JSONArray()
-                if (incoming.length() == 0) Text("درخواستی نداری.", color = Color(0xFF9DA69C), fontSize = 11.sp)
+                if (incoming.length() == 0) Text("درخواستی نداری.", color = Color(0xFFA5AFC3), fontSize = 11.sp)
                 for (i in 0 until incoming.length()) {
                     val item = incoming.optJSONObject(i) ?: continue
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(item.optString("display_name", "بازیکن"), color = Color(0xFFF3F2E9), fontSize = 11.sp, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { scope.launch { try { PlayHubApi.respondFriendRequest(context, item.optString("id"), "accept"); reload() } catch (e: Exception) { status = e.message ?: "خطا" } } }) { Text("تأیید", color = Color(0xFFC9F269)) }
-                        TextButton(onClick = { scope.launch { try { PlayHubApi.respondFriendRequest(context, item.optString("id"), "reject"); reload() } catch (e: Exception) { status = e.message ?: "خطا" } } }) { Text("رد", color = Color(0xFFFF8068)) }
+                        Text(item.optString("display_name", "بازیکن"), color = Color(0xFFF4F6FB), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { scope.launch { try { PlayHubApi.respondFriendRequest(context, item.optString("id"), "accept"); reload() } catch (e: Exception) { status = e.message ?: "خطا" } } }) { Text("تأیید", color = Color(0xFF9B8CFF)) }
+                        TextButton(onClick = { scope.launch { try { PlayHubApi.respondFriendRequest(context, item.optString("id"), "reject"); reload() } catch (e: Exception) { status = e.message ?: "خطا" } } }) { Text("رد", color = Color(0xFFFFB66D)) }
                     }
                 }
 
                 HorizontalDivider(color = Color(0xFF384139))
-                Text("دوستان", color = Color(0xFFC9F269), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("دوستان", color = Color(0xFF9B8CFF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 val friends = data.optJSONArray("friends") ?: JSONArray()
-                if (friends.length() == 0) Text("هنوز دوستی اضافه نکرده‌ای.", color = Color(0xFF9DA69C), fontSize = 11.sp)
+                if (friends.length() == 0) Text("هنوز دوستی اضافه نکرده‌ای.", color = Color(0xFFA5AFC3), fontSize = 11.sp)
                 for (i in 0 until friends.length()) {
                     val item = friends.optJSONObject(i) ?: continue
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(item.optString("display_name", "بازیکن"), color = Color(0xFFF3F2E9), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text(item.optString("display_name", "بازیکن"), color = Color(0xFFF4F6FB), fontSize = 11.sp, modifier = Modifier.weight(1f))
                         TextButton(onClick = { selectedFriend = item; scope.launch {
                             try { messages = PlayHubApi.messages(context, item.optString("id")).optJSONArray("messages") ?: JSONArray() }
                             catch (e: Exception) { status = e.message ?: "دریافت پیام ناموفق بود." }
-                        } }) { Text("پیام", color = Color(0xFFC9F269)) }
-                        TextButton(onClick = { scope.launch { try { PlayHubApi.removeFriend(context, item.optString("id")); selectedFriend = null; reload() } catch (e: Exception) { status = e.message ?: "خطا" } } }) { Text("حذف", color = Color(0xFFFF8068)) }
+                        } }) { Text("پیام", color = Color(0xFF9B8CFF)) }
+                        TextButton(onClick = { scope.launch { try { PlayHubApi.removeFriend(context, item.optString("id")); selectedFriend = null; reload() } catch (e: Exception) { status = e.message ?: "خطا" } } }) { Text("حذف", color = Color(0xFFFFB66D)) }
                     }
                 }
                 if (selectedFriend != null) {
                     HorizontalDivider(color = Color(0xFF384139))
-                    Text("گفتگو با " + selectedFriend!!.optString("display_name"), color = Color(0xFFC9F269), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("گفتگو با " + selectedFriend!!.optString("display_name"), color = Color(0xFF9B8CFF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     for (i in 0 until messages.length()) {
                         val item = messages.optJSONObject(i) ?: continue
-                        Text(item.optString("body"), color = Color(0xFFF3F2E9), fontSize = 11.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF202821)).padding(9.dp))
+                        Text(item.optString("body"), color = Color(0xFFF4F6FB), fontSize = 11.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF202B40)).padding(9.dp))
                     }
                     OutlinedTextField(message, { message = it.take(1000) }, label = { Text("پیام") }, minLines = 2, modifier = Modifier.fillMaxWidth())
                     Button(enabled = message.isNotBlank() && !busy, onClick = { val body = message.trim(); busy = true; scope.launch {
                         try { PlayHubApi.sendMessage(context, selectedFriend!!.optString("id"), body); message = ""; messages = PlayHubApi.messages(context, selectedFriend!!.optString("id")).optJSONArray("messages") ?: JSONArray() }
                         catch (e: Exception) { status = e.message ?: "ارسال پیام ناموفق بود." }
                         finally { busy = false }
-                    } }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC9F269), contentColor = Color(0xFF101411))) { Text("ارسال پیام") }
+                    } }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B8CFF), contentColor = Color(0xFF0D1220))) { Text("ارسال پیام") }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("بستن", color = Color(0xFFC9F269)) } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text("بستن", color = Color(0xFF9B8CFF)) } }
     )
 }
 '''
@@ -197,6 +197,8 @@ main = main.replace(
 )
 main = main.replace(
     '        TextButton(onClick = onLogin, colors = ButtonDefaults.textButtonColors(containerColor = Lime, contentColor = Ink)) {',
+    '        if (loggedInName == null) TextButton(onClick = onLogin, colors = ButtonDefaults.textButtonColors(containerColor = Lime, contentColor = Ink)) {'
+),
     '        if (loggedInName != null) TextButton(onClick = onProfile, colors = ButtonDefaults.textButtonColors(containerColor = PanelSoft, contentColor = Lime)) { Icon(Icons.Default.AccountCircle, null); Text("پروفایل", fontSize = 11.sp) }\n        TextButton(onClick = onLogin, colors = ButtonDefaults.textButtonColors(containerColor = Lime, contentColor = Ink)) {'
 )
 if "ProfileSocialDialog(context = appContext" not in main:
