@@ -34,7 +34,25 @@ replacement = """        setContent {
                                 return false
                             }
                         }
-                        webChromeClient = android.webkit.WebChromeClient()
+                        webChromeClient = object : android.webkit.WebChromeClient() {
+                            override fun onJsPrompt(
+                                view: android.webkit.WebView?,
+                                url: String?,
+                                promptMessage: String?,
+                                defaultValue: String?,
+                                result: android.webkit.JsPromptResult?
+                            ): Boolean {
+                                val colors = arrayOf("red", "yellow", "green", "blue")
+                                val labels = arrayOf("قرمز", "زرد", "سبز", "آبی")
+                                android.app.AlertDialog.Builder(viewContext)
+                                    .setTitle("انتخاب رنگ کارت")
+                                    .setItems(labels) { _, which -> result?.confirm(colors[which]) }
+                                    .setNegativeButton("لغو") { _, _ -> result?.cancel() }
+                                    .setOnCancelListener { result?.cancel() }
+                                    .show()
+                                return true
+                            }
+                        }
                         playHubWebView = this
                         loadUrl("https://seiedh51214-creator.github.io/PlayHub/")
                     }
