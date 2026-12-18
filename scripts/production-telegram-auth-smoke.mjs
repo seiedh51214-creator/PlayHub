@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+
+const base = process.env.PRODUCTION_API_URL || "https://playhub-api.seiedh51214.workers.dev";
+
+async function request(path, options = {}) {
+  const response = await fetch(base + path, {
+    ...options,
+    headers: { "content-type": "application/json", ...(options.headers || {}) },
+  });
+  const body = await response.json().catch(() => ({}));
+  return { status: response.status, body };
+}
+
+const health = await request("/health");
+assert.equal(health.status, 200, "production health must return 200");
+assert.equal(health.body.status, "ok", "production D1 must be healthy");
+console.log("PASS production health + D1");
+
+const status = await request("/api/v1/status");
+assert.equal(status.status, 200);
+assert.equal(status.body.telegramAuth, true, "Telegram login must be enabled");
+assert.equal(status.body.guestAuth, true, "guest login must remain enabled");
+assert.equal(status.body.rooms, true, "rooms must remain enabled");
+assert.equal(status.body.websocket, true, "WebSocket must remain enabled");
+console.log("PASS production status and existing features");
+
+const info = await request("/api/v1/auth/telegram/info");
+assert.equal(info.status, 200, "Telegram bot info must be available");
+assert.match(info.body.botUrl, /^https:\/\/t\.me\//);
+console.log("PASS production Telegram bot token + getMe");
+
+const invalidVerify = await request("/api/v1/auth/telegram/verify", {
+  method: "POST",
+  body: JSON.stringify({ code: "1234" }),
+});
+assert.equal(invalidVerify.status, 400, "malformed code must be rejected");
+console.log("PASS malformed Telegram code rejected");
+
+const unauthenticatedWebhook = await request("/telegram/webhook", {
+  method: "POST",
+  body: JSON.stringify({ update_id: 1, message: { text: "/start", chat: { id: 1, type: "private" } } }),
+});
+assert.equal(unauthenticatedWebhook.status, 401, "webhook must reject missing Telegram secret");
+console.log("PASS Telegram webhook rejects unauthenticated requests");
+
+console.log("PRODUCTION_TELEGRAM_AUTH_SMOKE_OK");
