@@ -202,7 +202,7 @@ export async function issueTelegramLoginCode(message, env, now = Date.now()) {
   return { ok: true, expiresIn: CODE_TTL_SECONDS };
 }
 
-export async function verifyTelegramLoginCode({ code, clientIp }, env, now = Date.now()) {
+export async function verifyTelegramLoginCode({ code, clientIp, displayName }, env, now = Date.now()) {
   if (typeof code !== "string" || !/^\d{8}$/.test(code)) {
     return { ok: false, error: "invalid_or_expired_code" };
   }
@@ -227,7 +227,7 @@ export async function verifyTelegramLoginCode({ code, clientIp }, env, now = Dat
   }
 
   const linkedPhone = await db.prepare(
-    "SELECT id FROM users WHERE phone_e164 = ? AND telegram_user_id <> ? LIMIT 1",
+    "SELECT id FROM users WHERE phone_e164 = ? AND COALESCE(telegram_user_id, '') <> ? LIMIT 1",
   ).bind(challenge.phone_e164, challenge.telegram_user_id).first();
   if (linkedPhone) return { ok: false, error: "account_link_conflict" };
 
@@ -260,12 +260,21 @@ export async function verifyTelegramLoginCode({ code, clientIp }, env, now = Dat
       challenge.phone_e164, challenge.telegram_user_id,
     ),
     db.prepare(`
-      INSERT INTO profiles (user_id, display_name)
-      SELECT id, 'کاربر PlayHub' FROM users
+      INSERT INTO profiles (user_id, display_name, locale, created_at, updated_at)
+      SELECT id, ?, 'fa', ?, ? FROM users
       WHERE provider = 'telegram' AND provider_user_id = ?
         AND EXISTS (SELECT 1 FROM otp_challenges WHERE id = ? AND consumed_at = ?)
-      ON CONFLICT(user_id) DO NOTHING
-    `).bind(challenge.telegram_user_id, challenge.id, consumedMarker),
+      ON CONFLICT(user_id) DO UPDATE SET
+        display_name = CASE
+          WHEN profiles.display_name = 'کاربر PlayHub' THEN excluded.display_name
+          ELSE profiles.display_name
+        END,
+        updated_at = excluded.updated_at
+    `).bind(
+      (typeof displayName === "string" ? displayName.trim().slice(0, 24) : "") || "کاربر PlayHub",
+      new Date(now).toISOString(), new Date(now).toISOString(),
+      challenge.telegram_user_id, challenge.id, consumedMarker,
+    ),
     db.prepare(`
       INSERT INTO auth_sessions (token_hash, user_id, expires_at, created_at)
       SELECT ?, id, ?, ? FROM users
