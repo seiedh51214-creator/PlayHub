@@ -301,7 +301,7 @@ export async function verifyTelegramLoginCode({ code, clientIp, displayName }, e
     ok: true,
     accessToken,
     expiresIn: SESSION_TTL_SECONDS,
-    user: { id: user.id, displayName: user.display_name || "کاربر PlayHub" },
+    user: { id: user.id, displayName: user.display_name || "کاربر PlayHub", provider: "telegram" },
   };
 }
 
