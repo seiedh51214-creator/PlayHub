@@ -64,6 +64,22 @@ object PlayHubApi {
         return url
     }
 
+    suspend fun requestTelegramCode(context: Context, phone: String): String {
+        val normalized = phone
+            .mapNotNull { it.digitToIntOrNull()?.let { digit -> ('0'.code + digit).toChar() } }
+            .joinToString("")
+        require(normalized.matches(Regex("09\\d{9}"))) { "شماره موبایل باید با 09 شروع شود و ۱۱ رقم باشد." }
+        val payload = JSONObject().put("phone", normalized)
+        val result = execute(context, "$API_PREFIX/auth/telegram/request", "POST", payload, authenticated = false)
+        val url = result.getString("botUrl")
+        val parsed = try { java.net.URI(url) }
+            catch (_: Exception) { throw IOException("آدرس ورود ربات معتبر نیست.") }
+        require(parsed.scheme == "https" && parsed.host == "t.me" && parsed.rawQuery?.contains("start=ph_") == true) {
+            "سرور لینک ورود تلگرام نامعتبر برگرداند."
+        }
+        return url
+    }
+
     suspend fun verifyTelegramCode(
         context: Context,
         code: String,
