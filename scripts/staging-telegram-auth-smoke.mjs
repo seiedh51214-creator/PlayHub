@@ -31,6 +31,14 @@ if (info.status === 200) {
   console.log("BLOCKED expected: staging TELEGRAM_BOT_TOKEN secret not configured");
 }
 
+const invalidPhoneRequest = await request("/api/v1/auth/telegram/request", {
+  method: "POST",
+  body: JSON.stringify({ phone: "12345" }),
+});
+assert.equal(invalidPhoneRequest.status, 400, "invalid phone must be rejected before Telegram contact flow");
+assert.equal(invalidPhoneRequest.body.error, "invalid_iran_mobile");
+console.log("PASS phone-first request route rejects invalid phone");
+
 const invalidVerify = await request("/api/v1/auth/telegram/verify", {
   method: "POST",
   body: JSON.stringify({ code: "1234" }),
