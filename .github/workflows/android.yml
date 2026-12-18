@@ -32,7 +32,6 @@ jobs:
           mkdir extracted
           unzip -q PlayHub-Native-Android-Source.zip -d extracted
           python3 android-native/patches/apply-networking.py
-          python3 android-native/patches/apply-webview.py
 
       - name: Upload extracted Android source for secure integration review
         uses: actions/upload-artifact@v4
