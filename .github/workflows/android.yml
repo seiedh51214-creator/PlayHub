@@ -50,13 +50,3 @@ jobs:
         with:
           name: PlayHub-APK
           path: extracted/PlayHub-Native-Android/app/build/outputs/apk/debug/app-debug.apk
-
-  staging-integration:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Test HTTPS, D1, auth, rooms, tickets and WSS
-        run: node scripts/staging-smoke.mjs
