@@ -1,12 +1,6 @@
 name: PlayHub staging integration
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - feature/android-secure-networking
-    paths:
-      - scripts/staging-smoke.mjs
-      - .github/workflows/staging-integration.yml
 permissions:
   contents: read
 jobs:
