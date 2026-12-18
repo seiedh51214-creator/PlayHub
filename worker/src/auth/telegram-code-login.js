@@ -118,35 +118,6 @@ async function consumeVerifyRateLimit(db, secret, clientIp, nowSeconds) {
     (hourRow?.attempts ?? 0) <= MAX_VERIFY_PER_HOUR;
 }
 
-async function consumeIssueRateLimit(db, secret, telegramUserId, nowSeconds) {
-  const cooldownKey = await hmacLoginCode(`issue-cooldown:${telegramUserId}`, secret);
-  const windowKey = await hmacLoginCode(`issue-window:${telegramUserId}`, secret);
-  const cooldown = await db.prepare(`
-    INSERT INTO auth_login_rate_limits (bucket_key, window_start, attempts, updated_at)
-    VALUES (?, ?, 1, ?)
-    ON CONFLICT(bucket_key) DO UPDATE SET
-      attempts = 1,
-      window_start = excluded.window_start,
-      updated_at = excluded.updated_at
-    WHERE excluded.updated_at - auth_login_rate_limits.updated_at >= ?
-    RETURNING attempts
-  `).bind(cooldownKey, nowSeconds, nowSeconds, RESEND_COOLDOWN_SECONDS).first();
-
-  const windowStart = Math.floor(nowSeconds / ISSUE_WINDOW_SECONDS) * ISSUE_WINDOW_SECONDS;
-  const window = await db.prepare(`
-    INSERT INTO auth_login_rate_limits (bucket_key, window_start, attempts, updated_at)
-    VALUES (?, ?, 1, ?)
-    ON CONFLICT(bucket_key) DO UPDATE SET
-      attempts = CASE WHEN auth_login_rate_limits.window_start = excluded.window_start
-        THEN auth_login_rate_limits.attempts + 1 ELSE 1 END,
-      window_start = excluded.window_start,
-      updated_at = excluded.updated_at
-    RETURNING attempts
-  `).bind(windowKey, windowStart, nowSeconds).first();
-
-  return Boolean(cooldown) && (window?.attempts ?? 0) <= MAX_CODES_PER_WINDOW;
-}
-
 export async function issueTelegramLoginCode(message, env, now = Date.now()) {
   const contact = validateTelegramContact(message);
   if (!contact.ok) {
@@ -175,14 +146,6 @@ export async function issueTelegramLoginCode(message, env, now = Date.now()) {
   const secret = env.OTP_HMAC_SECRET;
   if (typeof secret !== "string" || secret.length < 32) throw new Error("otp_hmac_secret_missing_or_weak");
 
-  const allowed = await consumeIssueRateLimit(db, secret, contact.telegramUserId, nowSeconds);
-  if (!allowed) {
-    await sendTelegramMessage(env, contact.chatId,
-      "درخواست کد ورود محدود شده است. اگر تازه درخواست داده‌ای، ۳۰ ثانیه صبر کن؛ در غیر این صورت کمی بعد دوباره تلاش کن.",
-      { remove_keyboard: true });
-    return { ok: false, error: "login_code_rate_limited" };
-  }
-
   let code;
   let codeHash;
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -197,14 +160,31 @@ export async function issueTelegramLoginCode(message, env, now = Date.now()) {
   if (!code || !codeHash) throw new Error("login_code_generation_failed");
 
   const challengeId = crypto.randomUUID();
-  await db.prepare(`
+  const inserted = await db.prepare(`
     INSERT INTO otp_challenges
       (id, phone_e164, telegram_user_id, code_hash, expires_at, attempts, consumed_at, created_at, last_sent_at)
-    VALUES (?, ?, ?, ?, ?, 0, NULL, ?, ?)
+    SELECT ?, ?, ?, ?, ?, 0, NULL, ?, ?
+    WHERE
+      (SELECT COUNT(*) FROM otp_challenges
+       WHERE telegram_user_id = ? AND created_at > ?) < ?
+      AND NOT EXISTS (
+        SELECT 1 FROM otp_challenges
+        WHERE telegram_user_id = ? AND created_at > ?
+      )
+    RETURNING id
   `).bind(
     challengeId, contact.phoneE164, contact.telegramUserId, codeHash,
     nowSeconds + CODE_TTL_SECONDS, nowSeconds, nowSeconds,
-  ).run();
+    contact.telegramUserId, nowSeconds - ISSUE_WINDOW_SECONDS, MAX_CODES_PER_WINDOW,
+    contact.telegramUserId, nowSeconds - RESEND_COOLDOWN_SECONDS,
+  ).first();
+
+  if (!inserted) {
+    await sendTelegramMessage(env, contact.chatId,
+      "درخواست کد ورود محدود شده است. اگر تازه درخواست داده‌ای، ۳۰ ثانیه صبر کن؛ در غیر این صورت کمی بعد دوباره تلاش کن.",
+      { remove_keyboard: true });
+    return { ok: false, error: "login_code_rate_limited" };
+  }
 
   try {
     await sendTelegramMessage(
