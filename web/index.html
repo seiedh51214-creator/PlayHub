@@ -49,6 +49,10 @@
         </article>
       </section>
 
+      <section id="myGamesPanel" class="panel my-games-panel hidden">
+        <div class="section-heading"><div><span class="eyebrow">بازی‌های ذخیره‌شده</span><h2>بازی‌های در حال انجام من</h2></div><button id="refreshMyGamesBtn" class="button ghost">به‌روزرسانی</button></div>
+        <div id="myGamesList" class="rooms-list"><div class="empty">هنوز بازی فعالی ثبت نشده است.</div></div>
+      </section>
       <section class="panel rooms-panel">
         <div class="section-heading"><div><span class="eyebrow">بازی را شروع کن</span><h2>اتاق‌های عمومی</h2></div><button id="refreshBtn" class="button ghost">به‌روزرسانی</button></div>
         <div id="roomsList" class="rooms-list"><div class="empty">برای دیدن اتاق‌ها ابتدا با تلگرام وارد PlayHub شو.</div></div>
@@ -58,13 +62,20 @@
         </div>
       </section>
 
-      <section id="livePanel" class="panel live-panel hidden">
-        <div class="section-heading"><div><span class="eyebrow">اتصال زنده</span><h2 id="liveTitle">اتاق بازی</h2></div><span id="liveStatus" class="tag">در انتظار</span></div>
+      <section id="livePanel" class="panel live-panel game-screen hidden">
+        <div class="section-heading game-screen-heading"><div><span class="eyebrow">اتصال زنده</span><h2 id="liveTitle">اتاق بازی</h2><span id="liveStatus" class="tag">در انتظار</span></div><div class="game-nav-actions"><button id="backHomeBtn" class="button ghost">← بازگشت به خانه</button><button id="leaveBtn" class="button ghost">پایان بازی</button></div></div>
         <div class="room-code"><span>شناسه اتاق</span><code id="liveRoomId"></code><button id="copyRoomBtn" class="button ghost small">کپی</button></div>
         <div id="gameBoard" class="game-board" aria-live="polite"></div>
         <pre id="liveLog" class="live-log" aria-live="polite">در حال اتصال...</pre>
-        <p class="hint">حرکات بازی و رعایت نوبت‌ها در سرور بررسی می‌شوند؛ برای بازی با دوستت، شناسه اتاق را برای او بفرست.</p>
-        <button id="leaveBtn" class="button ghost">قطع اتصال</button>
+        <section class="room-chat" aria-label="گفتگوی اتاق">
+          <div class="section-heading"><div><span class="eyebrow">گفتگوی بازیکنان</span><h3>چت بازی</h3></div><span class="tag">زنده</span></div>
+          <div id="roomChatMessages" class="room-chat-messages" aria-live="polite"><div class="empty">پیام‌های این بازی اینجا نمایش داده می‌شوند.</div></div>
+          <div class="room-reactions" aria-label="واکنش سریع">
+            <button type="button" class="reaction-button" data-emoji="👍" aria-label="پسندیدم">👍</button><button type="button" class="reaction-button" data-emoji="❤️" aria-label="عالی">❤️</button><button type="button" class="reaction-button" data-emoji="😂" aria-label="خنده">😂</button><button type="button" class="reaction-button" data-emoji="😮" aria-label="تعجب">😮</button><button type="button" class="reaction-button" data-emoji="👏" aria-label="آفرین">👏</button>
+          </div>
+          <form id="roomChatForm" class="room-chat-compose"><input id="roomChatInput" maxlength="500" autocomplete="off" placeholder="پیام بنویس..." aria-label="متن پیام"><button id="roomChatSendBtn" class="button secondary" type="submit">ارسال</button></form>
+        </section>
+        <p class="hint">با بازگشت به خانه، اتصال بازی قطع نمی‌شود. برای خروج کامل از اتاق از «پایان بازی» استفاده کن.</p>
       </section>
       <section class="panel download-panel">
         <div class="section-heading">
