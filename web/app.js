@@ -4,6 +4,7 @@
   let token = localStorage.getItem("playhub_token") || "";
   let socket = null;
   let activeRoom = null;
+  let botUrl = "";
   const labels = { uno: "اونو", chess: "شطرنج" };
 
   function toast(message) {
@@ -39,13 +40,33 @@
     $("loginBtn").textContent = "ورود انجام شد";
     $("loginBtn").disabled = true;
     $("displayName").disabled = true;
+    $("loginCode").disabled = true;
+    $("telegramBotLink").setAttribute("aria-disabled", "true");
     refreshRooms();
   }
+  async function loadTelegramBot() {
+    try {
+      const data = await api("/api/v1/auth/telegram/info");
+      botUrl = data.botUrl;
+      $("telegramBotLink").href = botUrl;
+      $("telegramBotLink").setAttribute("aria-disabled", "false");
+    } catch {
+      botUrl = "";
+      $("telegramBotLink").removeAttribute("href");
+      $("telegramBotLink").setAttribute("aria-disabled", "true");
+      $("accountStatus").textContent = "اتصال ربات تلگرام هنوز روی سرور کامل نشده است.";
+    }
+  }
   async function login() {
-    const displayName = $("displayName").value.trim() || "بازیکن مهمان";
+    const code = $("loginCode").value.replace(/\D/g, "").slice(0, 8);
+    const displayName = $("displayName").value.trim().slice(0, 24);
+    if (!/^\d{8}$/.test(code)) return toast("کد ورود باید ۸ رقم باشد");
     $("loginBtn").disabled = true;
     try {
-      const data = await api("/api/v1/auth/guest", { method: "POST", body: JSON.stringify({ displayName }) });
+      const data = await api("/api/v1/auth/telegram/verify", {
+        method: "POST",
+        body: JSON.stringify({ code, displayName })
+      });
       token = data.accessToken;
       localStorage.setItem("playhub_token", token);
       setAccount(data.user);
@@ -139,9 +160,21 @@
 
   (async () => {
     await checkServer();
+    await loadTelegramBot();
     if (token) {
-      try { const data = await api("/api/v1/me"); setAccount(data.user); }
-      catch { token = ""; localStorage.removeItem("playhub_token"); $("accountStatus").textContent = "نشست قبلی معتبر نیست؛ دوباره وارد شو."; }
+      try {
+        const data = await api("/api/v1/me");
+        if (data.user.provider === "telegram") setAccount(data.user);
+        else {
+          token = "";
+          localStorage.removeItem("playhub_token");
+          $("accountStatus").textContent = "برای استفاده از حساب مشترک، با ربات تلگرام وارد شو.";
+        }
+      } catch {
+        token = "";
+        localStorage.removeItem("playhub_token");
+        $("accountStatus").textContent = "نشست قبلی معتبر نیست؛ از طریق ربات تلگرام وارد شو.";
+      }
     }
   })();
 })();
