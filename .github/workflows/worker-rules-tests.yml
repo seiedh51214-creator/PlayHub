@@ -2,12 +2,12 @@ name: PlayHub Worker Rules Tests
 
 on:
   push:
-    branches: [main, feature/playhub-uno-engine]
+    branches: [main, feature/playhub-uno-engine, feature/telegram-code-login]
     paths:
       - "worker/**"
       - ".github/workflows/worker-rules-tests.yml"
   pull_request:
-    branches: [main]
+    branches: [main, feature/android-secure-networking]
     paths:
       - "worker/**"
       - ".github/workflows/worker-rules-tests.yml"
@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 jobs:
-  uno-rules:
+  worker-tests:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -28,5 +28,5 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Run UNO rules tests
+      - name: Run Worker module tests
         run: npm test
