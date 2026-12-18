@@ -38,14 +38,24 @@
         <p id="accountStatus" class="hint">ابتدا شماره موبایل خود را وارد کن و «دریافت کد ورود» را بزن. سپس وارد ربات PlayHub شو و شماره‌ات را تأیید کن تا کد برایت ارسال شود. پیامک لازم نیست.</p>
       </section>
 
+      <section id="profilePanel" class="panel profile-panel hidden">
+        <div class="section-heading"><div><span class="eyebrow">پروفایل بازیکن</span><h2>حساب تو در PlayHub</h2></div><span class="tag">شماره تأییدشده با تلگرام</span></div>
+        <div class="profile-grid">
+          <label class="field"><span>نام نمایشی</span><input id="profileDisplayName" maxlength="24" placeholder="نامی که دوستانت می‌بینند"></label>
+          <label class="field"><span>نام کاربری یکتا</span><input id="profileUsername" maxlength="20" placeholder="مثلاً player_01" dir="ltr" autocomplete="off"></label>
+          <label class="field profile-bio"><span>بیوگرافی (حداکثر ۱۶۰ نویسه)</span><textarea id="profileBio" maxlength="160" rows="3" placeholder="چند کلمه درباره خودت بنویس..."></textarea></label>
+        </div>
+        <div class="profile-footer"><p id="profileStatus" class="hint">نام کاربری فقط با حروف انگلیسی، عدد و زیرخط نوشته می‌شود.</p><button id="saveProfileBtn" class="button primary">ذخیره پروفایل</button></div>
+      </section>
+
       <section class="game-grid">
         <article class="game-card uno-card">
           <div class="game-icon">UNO</div><div><span class="eyebrow">۲ تا ۴ بازیکن</span><h3>اونو</h3><p>یک اتاق بساز و دوستانت را دعوت کن.</p></div>
-          <button class="button light create-game" data-game="uno">ساخت اتاق اونو</button>
+          <div class="game-buttons"><button class="button light create-game" data-game="uno">ساخت اتاق عمومی</button><button class="button light create-bot" data-game="uno">بازی با ربات</button></div>
         </article>
         <article class="game-card chess-card">
           <div class="game-icon chess-icon">♞</div><div><span class="eyebrow">۲ بازیکن</span><h3>شطرنج</h3><p>برای یک مسابقه آنلاین آماده شو.</p></div>
-          <button class="button light create-game" data-game="chess">ساخت اتاق شطرنج</button>
+          <div class="game-buttons"><button class="button light create-game" data-game="chess">ساخت اتاق عمومی</button><button class="button light create-bot" data-game="chess">بازی با ربات</button></div>
         </article>
       </section>
 
@@ -61,8 +71,9 @@
       <section id="livePanel" class="panel live-panel hidden">
         <div class="section-heading"><div><span class="eyebrow">اتصال زنده</span><h2 id="liveTitle">اتاق بازی</h2></div><span id="liveStatus" class="tag">در انتظار</span></div>
         <div class="room-code"><span>شناسه اتاق</span><code id="liveRoomId"></code><button id="copyRoomBtn" class="button ghost small">کپی</button></div>
+        <div id="gameBoard" class="game-board" aria-live="polite"></div>
         <pre id="liveLog" class="live-log" aria-live="polite">در حال اتصال...</pre>
-        <p class="hint">این نسخه، زیرساخت ورود مهمان، ساخت اتاق و ارتباط زنده را آزمایش می‌کند؛ رابط کامل اجرای حرکات بازی در مرحله بعد اضافه می‌شود.</p>
+        <p class="hint">حرکات بازی و رعایت نوبت‌ها در سرور بررسی می‌شوند؛ برای بازی با دوستت، شناسه اتاق را برای او بفرست.</p>
         <button id="leaveBtn" class="button ghost">قطع اتصال</button>
       </section>
       <section class="panel download-panel">
@@ -78,6 +89,7 @@
     </main>
     <footer><span>PlayHub</span><span>نسخه آزمایشی آنلاین</span></footer>
   </div>
+  <script src="./game-ui.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>
