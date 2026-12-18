@@ -1,26 +1,43 @@
-# PlayHub Worker development modules
+# PlayHub Worker
 
-This directory contains maintainable, testable backend modules that are kept separate from the currently deployed bundled Worker until route integration and staging checks are complete.
+## Production status — 18 December 2026
 
-## Modules
+The production Worker is deployed as `playhub-api` at:
 
-- `src/games/uno.js`: isolated UNO rules engine.
-- `src/auth/telegram-code-login.js`: Telegram contact ownership validation, code issuance, verification, rate limiting, and session creation for the Telegram-only login flow.
+`https://playhub-api.seiedh51214.workers.dev`
 
-## Telegram login prerequisites
+The production backend currently includes:
 
-The login module expects:
-- D1 binding `PLAYHUB_DB`.
-- Worker secrets `TELEGRAM_BOT_TOKEN`, `OTP_HMAC_SECRET`, and `PHONE_HASH_SECRET`.
-- Migration `0002_identity_social_rooms.sql` before `0003_telegram_login_rate_limits.sql`.
-- Route integration for the existing Telegram webhook and `POST /api/v1/auth/telegram/verify`.
+- Telegram contact verification and one-time login codes.
+- Persistent user profiles with editable display name, unique username, and biography.
+- D1 storage for users, profiles, rooms, friendships, and game events.
+- WebSocket rooms coordinated by the `RoomDurableObject` Durable Object.
+- UNO v2 rules engine, including draw penalties, stacking, UNO calls, and +4 challenges.
+- Chess move validation through the bundled `chess.js` engine.
+- Bot seats for UNO and chess, with the web client connecting a separate bot session.
+- Public rooms and private rooms that can be joined using the room ID.
 
-The module does not send SMS. It sends a one-time 8-digit code through the user's private Telegram chat after validating that the shared contact belongs to the sender.
+The production Worker was deployed as version 23 on 18 December 2026. Its D1 schema includes migration `0006_profile_bio.sql`; that migration has been applied to the production database.
 
-## Development
+## Modules in this directory
 
-Run `npm test` from this directory. The modules use Node's built-in test runner and Web Crypto APIs; there are no runtime dependencies.
+- `src/games/uno.js`: maintained UNO rules engine. This is the module imported by the deployed production Worker.
+- `src/auth/telegram-code-login.js`: source module for Telegram-only login behavior. The deployed Worker currently contains its integrated implementation in the uploaded Worker bundle.
 
-## Deployment boundary
+Run the unit tests from this directory:
 
-The modules are not yet connected to the production Worker. Do not apply migrations to production or deploy Worker changes as part of this phase. Complete route integration, D1 migration tests, and a staging end-to-end test first.
+```bash
+npm test
+```
+
+## Deployment and source-of-truth note
+
+The live Worker is currently deployed as a Cloudflare-uploaded bundle. The repository tracks the modular UNO engine, Telegram auth helper, migrations, and tests, but it does not yet contain a complete maintainable source entrypoint for every production route and the Durable Object. Do not deploy a replacement Worker from this directory until that canonical entrypoint and its Wrangler configuration have been checked in and reviewed. Existing production bindings and secrets must be preserved during any future deployment.
+
+Required production bindings/secrets:
+
+- D1: `PLAYHUB_DB`
+- Durable Object namespace: `ROOMS`
+- Secrets: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `OTP_HMAC_SECRET`, `PHONE_HASH_SECRET`
+
+The Worker does not send SMS. It verifies the user's own Telegram contact and sends the one-time login code to the user's private Telegram chat.
