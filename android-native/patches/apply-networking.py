@@ -114,7 +114,7 @@ private fun TelegramLoginDialog(onDismiss: () -> Unit, onLoggedIn: (String) -> U
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = code,
-                    onValueChange = { code = it.filter(Char::isDigit).take(8); error = null },
+                    onValueChange = { raw -> code = raw.mapNotNull { it.digitToIntOrNull()?.let { digit -> ('0'.code + digit).toChar() } }.joinToString("").take(8); error = null },
                     singleLine = true,
                     label = { Text("کد ۸ رقمی") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
