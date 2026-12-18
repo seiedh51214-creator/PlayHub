@@ -26,6 +26,6 @@ jobs:
           node --check web/game-ui.js
       - name: Verify required UI hooks
         run: |
-          grep -q 'id="profilePanel"' web/index.html
+          grep -q 'id="profileDrawer"' web/index.html
           grep -q 'id="gameBoard"' web/index.html
           grep -q 'create-bot' web/index.html
