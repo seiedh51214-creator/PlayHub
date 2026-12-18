@@ -32,11 +32,11 @@
 .uno-card.back{background:linear-gradient(145deg,#202a52,#755ee0);border-color:#b6adff;font-size:19px;font-weight:900;transform:rotate(-8deg)}
 .uno-deck small{max-width:130px;text-align:center}
 .uno-hand{display:flex;gap:10px;overflow-x:auto;padding:8px 4px 14px;min-height:132px}
-.uno-hand .uno-card{cursor:pointer;flex:0 0 76px;transition:transform .15s,opacity .15s}
-.uno-hand .uno-card.playable{outline:2px solid #7be0c1;outline-offset:3px}
-.uno-hand .uno-card.playable:hover{transform:translateY(-7px)}
-.uno-hand .uno-card.not-playable{opacity:.55}
-.uno-hand .uno-card:disabled{cursor:not-allowed}
+.uno-hand .uno-playing-card{cursor:pointer;flex:0 0 76px;transition:transform .15s,opacity .15s}
+.uno-hand .uno-playing-card.playable{outline:2px solid #7be0c1;outline-offset:3px}
+.uno-hand .uno-playing-card.playable:hover{transform:translateY(-7px)}
+.uno-hand .uno-playing-card.not-playable{opacity:.55}
+.uno-hand .uno-playing-card:disabled{cursor:not-allowed}
 .game-actions{display:flex;flex-wrap:wrap;gap:9px}
 .game-action{height:39px}
 .game-notice{margin:0;padding:10px 13px;border-radius:11px;background:#9b8cff18;border:1px solid #9b8cff55;color:#ddd7ff;font-size:12px}
@@ -142,3 +142,10 @@
  .uno-hand{min-height:115px}
  .chess-board{width:min(100%,calc(100vw - 48px))}
 }
+
+.uno-hand .uno-playing-card{cursor:pointer;flex:0 0 76px;transition:transform .15s,opacity .15s}
+.uno-hand .uno-playing-card.playable{outline:2px solid #7be0c1;outline-offset:3px}
+.uno-hand .uno-playing-card.playable:hover{transform:translateY(-7px)}
+.uno-hand .uno-playing-card.not-playable{opacity:.55}
+.uno-hand .uno-playing-card:disabled{cursor:not-allowed}
+@media(max-width:680px){.uno-hand .uno-playing-card{flex-basis:65px}}
