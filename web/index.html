@@ -25,12 +25,17 @@
       </section>
 
       <section class="panel account-panel">
-        <div class="section-heading"><div><span class="eyebrow">حساب کاربری آزمایشی</span><h2>ورود به PlayHub</h2></div><span class="tag">نسخه آزمایشی</span></div>
+        <div class="section-heading"><div><span class="eyebrow">حساب کاربری</span><h2>ورود به PlayHub</h2></div><span class="tag">ورود تلگرام</span></div>
         <div class="account-row">
-          <label class="field grow"><span>نام نمایشی</span><input id="displayName" maxlength="24" placeholder="مثلاً بازیکن ۱۲۳"></label>
-          <button id="loginBtn" class="button primary">ورود مهمان</button>
+          <label class="field grow"><span>شماره موبایل ایران</span><input id="loginPhone" inputmode="tel" autocomplete="tel" maxlength="16" placeholder="09940946359"></label>
+          <button id="requestCodeBtn" class="button primary">دریافت کد ورود</button>
+          <a id="telegramBotLink" class="button secondary button-link" href="#" target="_blank" rel="noopener" aria-disabled="true">ورود به ربات تلگرام</a>
         </div>
-        <p id="accountStatus" class="hint">برای آزمایش لابی آنلاین، فعلاً با حساب مهمان وارد شو. ورود تلگرام و پیامک هنوز در حال توسعه است.</p>
+        <div class="account-row">
+          <label class="field grow"><span>کد ۸ رقمی تلگرام</span><input id="loginCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="کد دریافتی از ربات"></label>
+          <button id="loginBtn" class="button secondary">تأیید کد و ورود</button>
+        </div>
+        <p id="accountStatus" class="hint">ابتدا شماره موبایل خود را وارد کن و «دریافت کد ورود» را بزن. سپس وارد ربات PlayHub شو و شماره‌ات را تأیید کن تا کد برایت ارسال شود. پیامک لازم نیست.</p>
       </section>
 
       <section class="game-grid">
@@ -59,6 +64,15 @@
         <pre id="liveLog" class="live-log" aria-live="polite">در حال اتصال...</pre>
         <p class="hint">این نسخه، زیرساخت ورود مهمان، ساخت اتاق و ارتباط زنده را آزمایش می‌کند؛ رابط کامل اجرای حرکات بازی در مرحله بعد اضافه می‌شود.</p>
         <button id="leaveBtn" class="button ghost">قطع اتصال</button>
+      </section>
+      <section class="panel download-panel">
+        <div class="section-heading">
+          <div><span class="eyebrow">اپلیکیشن اندروید</span><h2>PlayHub روی گوشی تو</h2></div>
+          <span class="tag">نسخه آزمایشی</span>
+        </div>
+        <p class="hint">نسخه اندروید PlayHub با ورود شماره موبایل و کد یک‌بارمصرف ربات تلگرام آماده دریافت است.</p>
+        <a class="button primary button-link" href="https://github.com/seiedh51214-creator/PlayHub/releases/latest/download/PlayHub.apk" target="_blank" rel="noopener">دانلود اپلیکیشن اندروید (APK)</a>
+        <p class="hint">این نسخه آزمایشی است؛ فایل را فقط روی دستگاهی نصب کن که اجازه نصب برنامه از منبع انتخابی را دارد.</p>
       </section>
       <div id="toast" class="toast" role="status" aria-live="polite"></div>
     </main>

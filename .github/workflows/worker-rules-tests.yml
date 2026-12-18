@@ -1,0 +1,38 @@
+name: PlayHub Worker Rules Tests
+
+on:
+  push:
+    branches: [main, feature/playhub-uno-engine, feature/telegram-code-login]
+    paths:
+      - "worker/**"
+      - ".github/workflows/worker-rules-tests.yml"
+      - "scripts/staging-telegram-auth-smoke.mjs"
+  pull_request:
+    branches: [main, feature/android-secure-networking]
+    paths:
+      - "worker/**"
+      - ".github/workflows/worker-rules-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  worker-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run Worker module tests
+        run: npm test
+      - name: Smoke-test deployed staging Telegram auth routes
+        working-directory: .
+        env:
+          STAGING_API_URL: https://playhub-api-staging.seiedh51214.workers.dev
+        run: node scripts/staging-telegram-auth-smoke.mjs

@@ -4,6 +4,7 @@
   let token = localStorage.getItem("playhub_token") || "";
   let socket = null;
   let activeRoom = null;
+  let botUrl = "";
   const labels = { uno: "اونو", chess: "شطرنج" };
 
   function toast(message) {
@@ -38,14 +39,50 @@
     $("accountStatus").textContent = "وارد شدی: " + user.displayName;
     $("loginBtn").textContent = "ورود انجام شد";
     $("loginBtn").disabled = true;
-    $("displayName").disabled = true;
+    $("requestCodeBtn").disabled = true;
+    $("loginPhone").disabled = true;
+    $("loginCode").disabled = true;
+    $("telegramBotLink").setAttribute("aria-disabled", "true");
     refreshRooms();
   }
+  async function requestTelegramCode() {
+    const phone = normalizePhoneDigits($("loginPhone").value);
+    if (!/^09\d{9}$/.test(phone)) return toast("شماره موبایل باید با 09 شروع شود و ۱۱ رقم باشد");
+    $("requestCodeBtn").disabled = true;
+    $("accountStatus").textContent = "در حال ایجاد درخواست ورود امن...";
+    try {
+      const data = await api("/api/v1/auth/telegram/request", {
+        method: "POST",
+        body: JSON.stringify({ phone })
+      });
+      botUrl = data.botUrl;
+      $("telegramBotLink").href = botUrl;
+      $("telegramBotLink").setAttribute("aria-disabled", "false");
+      $("accountStatus").textContent = "درخواست ثبت شد. حالا روی «ورود به ربات تلگرام» بزن، Start را انتخاب کن و شماره خودت را تأیید کن. کد به همین ربات ارسال می‌شود.";
+      toast("درخواست ورود ساخته شد؛ ربات را باز کن");
+    } catch (e) {
+      $("accountStatus").textContent = e.message;
+      toast(e.message);
+    } finally {
+      $("requestCodeBtn").disabled = false;
+    }
+  }
+  function normalizePhoneDigits(value) {
+    return String(value)
+      .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 1776))
+      .replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 1632))
+      .replace(/[^0-9]/g, "")
+      .slice(0, 16);
+  }
   async function login() {
-    const displayName = $("displayName").value.trim() || "بازیکن مهمان";
+    const code = normalizeDigits($("loginCode").value);
+    if (!/^\d{8}$/.test(code)) return toast("کد ورود باید ۸ رقم باشد");
     $("loginBtn").disabled = true;
     try {
-      const data = await api("/api/v1/auth/guest", { method: "POST", body: JSON.stringify({ displayName }) });
+      const data = await api("/api/v1/auth/telegram/verify", {
+        method: "POST",
+        body: JSON.stringify({ code })
+      });
       token = data.accessToken;
       localStorage.setItem("playhub_token", token);
       setAccount(data.user);
@@ -73,9 +110,16 @@
       }
     } catch (e) { $("roomsList").innerHTML = '<div class="empty">خطا در دریافت اتاق‌ها: ' + escapeHtml(e.message) + '</div>'; }
   }
+  function normalizeDigits(value) {
+    return String(value)
+      .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 1776))
+      .replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 1632))
+      .replace(/\D/g, "")
+      .slice(0, 8);
+  }
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
   async function createRoom(gameType) {
-    if (!token) return toast("ابتدا وارد حساب مهمان شو");
+    if (!token) return toast("ابتدا وارد PlayHub شو");
     try {
       const maxPlayers = gameType === "chess" ? 2 : 4;
       const data = await api("/api/v1/rooms", { method: "POST", body: JSON.stringify({ gameType, maxPlayers, visibility: "public" }) });
@@ -84,7 +128,7 @@
     } catch (e) { toast(e.message); }
   }
   async function joinRoom(id) {
-    if (!token) return toast("ابتدا وارد حساب مهمان شو");
+    if (!token) return toast("ابتدا وارد PlayHub شو");
     try {
       const data = await api("/api/v1/rooms/" + encodeURIComponent(id) + "/join", { method: "POST", body: "{}" });
       await connectRoom(data.room.id, data.room.gameType || data.room.game_type, false);
@@ -123,6 +167,7 @@
     refreshRooms();
   }
 
+  $("requestCodeBtn").addEventListener("click", requestTelegramCode);
   $("loginBtn").addEventListener("click", login);
   $("refreshBtn").addEventListener("click", refreshRooms);
   $("joinBtn").addEventListener("click", () => {
@@ -140,8 +185,19 @@
   (async () => {
     await checkServer();
     if (token) {
-      try { const data = await api("/api/v1/me"); setAccount(data.user); }
-      catch { token = ""; localStorage.removeItem("playhub_token"); $("accountStatus").textContent = "نشست قبلی معتبر نیست؛ دوباره وارد شو."; }
+      try {
+        const data = await api("/api/v1/me");
+        if (data.user.provider === "telegram") setAccount(data.user);
+        else {
+          token = "";
+          localStorage.removeItem("playhub_token");
+          $("accountStatus").textContent = "برای استفاده از حساب مشترک، ورود تلگرامی را تکمیل کن.";
+        }
+      } catch {
+        token = "";
+        localStorage.removeItem("playhub_token");
+        $("accountStatus").textContent = "نشست قبلی معتبر نیست؛ دوباره شماره‌ات را وارد کن.";
+      }
     }
   })();
 })();

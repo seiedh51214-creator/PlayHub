@@ -1,0 +1,178 @@
+package com.playhub.games
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+data class PlayHubUser(val id: String, val displayName: String, val provider: String = "guest")
+data class PlayHubSession(val user: PlayHubUser, val expiresInSeconds: Long)
+
+class PlayHubApiException(val statusCode: Int, message: String) : IOException(message)
+
+object PlayHubApi {
+    private const val BASE_URL = "https://playhub-api.seiedh51214.workers.dev"
+    private const val API_PREFIX = "/api/v1"
+    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+
+    // OkHttp's default TLS trust manager and hostname verification are intentionally retained.
+    // No trust-all certificate manager, cleartext fallback, or API secret is embedded in the APK.
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
+        .callTimeout(30, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+
+    suspend fun createGuest(context: Context, displayName: String): PlayHubSession {
+        val safeName = displayName.trim().take(24).ifBlank { "Guest" }
+        val payload = JSONObject().put("displayName", safeName)
+        val result = execute(context, "$API_PREFIX/auth/guest", "POST", payload, authenticated = false)
+        val userJson = result.getJSONObject("user")
+        val token = result.getString("accessToken")
+        require(token.length >= 32) { "سرور توکن نامعتبر برگرداند." }
+        SecureTokenStore.save(context.applicationContext, token)
+        return PlayHubSession(
+            PlayHubUser(userJson.getString("id"), userJson.optString("displayName", safeName), "guest"),
+            result.optLong("expiresIn", 0L)
+        )
+    }
+
+    suspend fun me(context: Context): PlayHubUser {
+        val result = execute(context, "$API_PREFIX/me", "GET", null, authenticated = true)
+        val user = result.getJSONObject("user")
+        return PlayHubUser(user.getString("id"), user.optString("displayName", "کاربر PlayHub"), user.optString("provider", "guest"))
+    }
+
+    suspend fun telegramBotUrl(context: Context): String {
+        val result = execute(context, "$API_PREFIX/auth/telegram/info", "GET", null, authenticated = false)
+        val url = result.getString("botUrl")
+        val parsed = try { java.net.URI(url) }
+            catch (_: Exception) { throw IOException("آدرس ربات تلگرام معتبر نیست.") }
+        require(parsed.scheme == "https" && parsed.host == "t.me" && parsed.path.length > 1) {
+            "سرور آدرس ربات تلگرام نامعتبر برگرداند."
+        }
+        return url
+    }
+
+    suspend fun requestTelegramCode(context: Context, phone: String): String {
+        val normalized = phone
+            .mapNotNull { it.digitToIntOrNull()?.let { digit -> ('0'.code + digit).toChar() } }
+            .joinToString("")
+        require(normalized.matches(Regex("09\\d{9}"))) { "شماره موبایل باید با 09 شروع شود و ۱۱ رقم باشد." }
+        val payload = JSONObject().put("phone", normalized)
+        val result = execute(context, "$API_PREFIX/auth/telegram/request", "POST", payload, authenticated = false)
+        val url = result.getString("botUrl")
+        val parsed = try { java.net.URI(url) }
+            catch (_: Exception) { throw IOException("آدرس ورود ربات معتبر نیست.") }
+        require(parsed.scheme == "https" && parsed.host == "t.me" && parsed.rawQuery?.contains("start=ph_") == true) {
+            "سرور لینک ورود تلگرام نامعتبر برگرداند."
+        }
+        return url
+    }
+
+    suspend fun verifyTelegramCode(
+        context: Context,
+        code: String
+    ): PlayHubSession {
+        val safeCode = code.mapNotNull { it.digitToIntOrNull()?.let { digit -> ('0'.code + digit).toChar() } }.joinToString("").take(8)
+        require(safeCode.matches(Regex("\\d{8}"))) { "کد ورود باید ۸ رقم باشد." }
+        val payload = JSONObject().put("code", safeCode)
+        val result = execute(context, "$API_PREFIX/auth/telegram/verify", "POST", payload, authenticated = false)
+        val userJson = result.getJSONObject("user")
+        require(userJson.optString("provider") == "telegram") { "حساب تلگرام تأیید نشد." }
+        val token = result.getString("accessToken")
+        require(token.length >= 32) { "سرور توکن نامعتبر برگرداند." }
+        SecureTokenStore.save(context.applicationContext, token)
+        return PlayHubSession(
+            PlayHubUser(userJson.getString("id"), userJson.optString("displayName", "کاربر PlayHub"), "telegram"),
+            result.optLong("expiresIn", 0L)
+        )
+    }
+
+    suspend fun createRoom(
+        context: Context,
+        gameType: String,
+        maxPlayers: Int,
+        visibility: String = "private"
+    ): String {
+        require(gameType == "uno" || gameType == "chess") { "نوع بازی معتبر نیست." }
+        require(maxPlayers in (2..(if (gameType == "chess") 2 else 4))) { "تعداد بازیکنان معتبر نیست." }
+        val payload = JSONObject()
+            .put("gameType", gameType)
+            .put("maxPlayers", maxPlayers)
+            .put("visibility", if (visibility == "public") "public" else "private")
+        return execute(context, "$API_PREFIX/rooms", "POST", payload, true)
+            .getJSONObject("room").getString("id")
+    }
+
+    suspend fun joinRoom(context: Context, roomId: String) {
+        require(roomId.matches(Regex("[a-fA-F0-9-]{36}"))) { "شناسه اتاق معتبر نیست." }
+        execute(context, "$API_PREFIX/rooms/$roomId/join", "POST", JSONObject(), true)
+    }
+
+    suspend fun connectToRoom(
+        context: Context,
+        roomId: String,
+        listener: WebSocketListener
+    ): WebSocket {
+        require(roomId.matches(Regex("[a-fA-F0-9-]{36}"))) { "شناسه اتاق معتبر نیست." }
+        val result = execute(context, "$API_PREFIX/rooms/$roomId/ticket", "POST", JSONObject(), true)
+        val socketUrl = result.getString("websocketUrl")
+        val parsed = try { java.net.URI(socketUrl) }
+            catch (_: Exception) { throw IOException("آدرس WebSocket دریافتی معتبر نیست.") }
+        require(parsed.scheme == "wss" && parsed.host == "playhub-api.seiedh51214.workers.dev") {
+            "سرور آدرس WebSocket خارج از دامنه امن PlayHub برگرداند."
+        }
+        // OkHttp's WebSocket API accepts HTTPS URLs and upgrades them to WSS internally.
+        val httpsUrl = socketUrl.replaceFirst("wss://", "https://")
+        val request = Request.Builder().url(httpsUrl).build()
+        return client.newWebSocket(request, listener)
+    }
+
+    fun clearSession(context: Context) {
+        SecureTokenStore.clear(context.applicationContext)
+    }
+
+    private suspend fun execute(
+        context: Context,
+        path: String,
+        method: String,
+        payload: JSONObject?,
+        authenticated: Boolean
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val builder = Request.Builder()
+            .url(BASE_URL + path)
+            .header("Accept", "application/json")
+        if (authenticated) {
+            val token = SecureTokenStore.read(context.applicationContext)
+                ?: throw IOException("نشست فعالی وجود ندارد؛ دوباره وارد شو.")
+            builder.header("Authorization", "Bearer $token")
+        }
+        val body = payload?.toString()?.toRequestBody(jsonMediaType)
+        when (method) {
+            "POST" -> builder.post(body ?: ByteArray(0).toRequestBody(null))
+            "GET" -> builder.get()
+            else -> throw IllegalArgumentException("HTTP method is not supported")
+        }
+        client.newCall(builder.build()).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val json = try { JSONObject(raw.ifBlank { "{}" }) }
+            catch (_: Exception) { JSONObject().put("error", "پاسخ سرور قابل خواندن نیست.") }
+            if (!response.isSuccessful) {
+                if (response.code == 401) SecureTokenStore.clear(context.applicationContext)
+                throw PlayHubApiException(response.code, json.optString("error", "ارتباط با سرور ناموفق بود."))
+            }
+            json
+        }
+    }
+}
