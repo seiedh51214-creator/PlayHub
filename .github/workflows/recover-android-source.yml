@@ -1,0 +1,36 @@
+name: Recover Android source archive
+on:
+  push:
+    branches:
+      - feature/android-secure-networking
+    paths:
+      - .github/workflows/recover-android-source.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout isolated feature branch
+        uses: actions/checkout@v4
+      - name: Extract and validate Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f PlayHub-Native-Android-Source.zip
+          mkdir -p recovered-android
+          unzip -q PlayHub-Native-Android-Source.zip -d recovered-android
+          echo "Archive contents:"
+          find recovered-android -maxdepth 4 -type f | sort
+          echo "File count: $(find recovered-android -type f | wc -l)"
+          echo "Archive SHA256:"
+          sha256sum PlayHub-Native-Android-Source.zip
+      - name: Upload extracted source for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: playhub-android-source-recovered
+          path: recovered-android/
+          if-no-files-found: error
+          retention-days: 7
