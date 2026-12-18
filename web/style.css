@@ -9,7 +9,7 @@
 .profile-grid textarea:focus{border-color:var(--purple);box-shadow:0 0 0 3px #9b8cff20}
 .profile-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:12px}
 .profile-footer .hint{margin:0}
-.game-buttons{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:8px}
+.game-buttons{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:8px}
 .game-buttons .button{width:100%;margin:0}
 .game-board{display:grid;gap:16px;margin:18px 0}
 .game-turn,.chess-top{font-size:15px;font-weight:800}
