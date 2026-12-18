@@ -1,38 +1,43 @@
 # PlayHub — Foundation phase
 
-This document records the first implementation slice on the isolated branch `feature/playhub-foundation`.
+This document records the initial architecture and schema foundation. The current Telegram-only login implementation is developed separately on `feature/telegram-code-login`.
 
-## Existing production resources inspected
+## Existing backend resources
 
 - Cloudflare Worker: `playhub-api`
 - D1 binding: `PLAYHUB_DB`
 - Durable Object binding: `ROOMS` (`RoomDurableObject`)
-- Existing tables include `users`, `profiles`, `auth_sessions`, `rooms`, `room_players`, `game_events`, `game_results`, and `ws_tickets`.
+- Core tables: `users`, `profiles`, `auth_sessions`, `rooms`, `room_players`, `game_events`, `game_results`, and `ws_tickets`.
 - Existing Worker secrets include `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`.
 
-No production Worker or database changes are made by this branch. The migration below is a reviewed source artifact and must be applied only after backup and validation.
+No production Worker or database changes are made by this branch. Migrations are source artifacts and must be applied to staging first.
 
-## Migration 0002
+## Identity schema
 
 File: `migrations/0002_identity_social_rooms.sql`
 
 Adds:
 - Unique optional phone, Telegram user ID, and username fields to users.
-- OTP challenge storage with expiry, attempt count, and one-time consumption fields. Only a keyed hash of the OTP is stored.
+- OTP challenge storage with expiry, attempt count, and one-time consumption fields. Only a keyed hash of the code is stored.
 - Friend requests and canonical friendship pairs.
 - Room code, lock flag, and JSON settings fields.
 
-## Required identity flow
+File: `migrations/0003_telegram_login_rate_limits.sql`
 
-1. The user starts the official PlayHub Telegram bot.
-2. Bot accepts a contact only when Telegram confirms that the shared contact belongs to the sender (contact user ID equals sender user ID).
-3. Backend binds that Telegram user ID to the verified E.164 phone number. A Telegram ID or phone number must never be accepted from arbitrary client text as proof.
-4. Backend creates a short-lived OTP challenge and asks the configured SMS provider to send the code.
-5. OTP is stored as HMAC-SHA-256 using a server-side secret, with a short expiry, attempt limit, resend cooldown, and per-phone/IP rate limits.
-6. Web/Android client submits challenge ID and code over HTTPS. Verification consumes the challenge atomically and issues a random session token; only a hash of the session token is stored in `auth_sessions`.
-7. One Telegram account and one verified phone number can be linked to only one PlayHub user.
+Adds hashed-IP rate-limit buckets for Telegram code verification.
 
-The Telegram bot token, webhook secret, SMS credentials, and OTP HMAC secret must remain Cloudflare secrets. Never commit them or return them to clients.
+## Telegram-only identity flow
+
+1. The user opens the official PlayHub bot in a private Telegram chat and sends `/start`.
+2. The bot presents Telegram's request-contact button.
+3. The backend accepts a contact only when `contact.user_id` matches `message.from.id`; contacts belonging to another person and group-chat requests are rejected.
+4. The backend associates the Telegram user ID with the shared E.164 phone number.
+5. The bot generates an 8-digit, cryptographically random code and sends it in the same private Telegram chat. No SMS provider is used.
+6. The code expires after two minutes. Only an HMAC-SHA-256 hash is stored in D1.
+7. Web/Android sends the code to the HTTPS verification endpoint. D1 consumes the challenge atomically and the API returns a random 30-day bearer session; only a SHA-256 hash of the session token is stored in `auth_sessions`.
+8. The Telegram identity is the shared account identity for web and Android. A Telegram ID and phone number can each be linked to only one PlayHub account.
+
+The Telegram bot token, webhook secret, and OTP HMAC secret must remain Cloudflare Worker secrets. Never commit them or return them to clients.
 
 ## Friend system contract
 
@@ -51,19 +56,18 @@ The Telegram bot token, webhook secret, SMS credentials, and OTP HMAC secret mus
 
 ## Next implementation order
 
-1. Implement and test Worker identity endpoints and Telegram webhook contact validation.
-2. Select and connect an SMS provider; no provider credentials are currently configured.
+1. Finish Telegram webhook and verify endpoint integration, then test on staging.
+2. Connect web and Android login screens to the same API.
 3. Implement authenticated friend endpoints.
 4. Implement room-code lookup, lock/unlock, and matchmaking.
-5. Implement deterministic UNO rules and chess move validation.
-6. Connect the Native Android client and web client to the same API.
-7. Add admin authorization and audit logging.
+5. Integrate deterministic UNO rules and validate chess multiplayer.
+6. Add admin authorization and audit logging.
 
 ## Validation checklist before production migration
 
 - Take a D1 backup and inspect current row counts.
-- Apply migration to a staging D1 database first.
+- Apply migrations to a staging D1 database first.
 - Test unique constraints, foreign keys, duplicate friend requests, and room-code collisions.
-- Verify OTP expiry, resend cooldown, attempt lockout, one-time consumption, and race conditions.
-- Confirm bot contact ownership validation.
+- Verify code expiry, resend cooldown, rate limits, one-time consumption, and concurrent verification.
+- Confirm Telegram contact ownership validation.
 - Confirm no secrets are present in source control or API responses.
