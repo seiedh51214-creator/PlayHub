@@ -55,6 +55,9 @@ jobs:
           if [ -n "$PLAYHUB_KEYSTORE_BASE64" ] && [ -n "$PLAYHUB_KEYSTORE_PASSWORD" ] && [ -n "$PLAYHUB_KEY_ALIAS" ] && [ -n "$PLAYHUB_KEY_PASSWORD" ]; then
             echo "$PLAYHUB_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/playhub-release.jks"
             echo "PLAYHUB_KEYSTORE_PATH=$RUNNER_TEMP/playhub-release.jks" >> "$GITHUB_ENV"
+            echo "PLAYHUB_KEYSTORE_PASSWORD=$PLAYHUB_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "PLAYHUB_KEY_ALIAS=$PLAYHUB_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "PLAYHUB_KEY_PASSWORD=$PLAYHUB_KEY_PASSWORD" >> "$GITHUB_ENV"
             echo "PLAYHUB_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
           else
             echo "PLAYHUB_RELEASE_SIGNING=false" >> "$GITHUB_ENV"
