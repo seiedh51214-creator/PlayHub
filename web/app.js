@@ -48,7 +48,7 @@
   }
   async function requestTelegramCode() {
     const phone = normalizePhoneDigits($("loginPhone").value);
-    if (!/^09\\d{9}$/.test(phone)) return toast("شماره موبایل باید با 09 شروع شود و ۱۱ رقم باشد");
+    if (!/^09\d{9}$/.test(phone)) return toast("شماره موبایل باید با 09 شروع شود و ۱۱ رقم باشد");
     $("requestCodeBtn").disabled = true;
     $("accountStatus").textContent = "در حال ایجاد درخواست ورود امن...";
     try {
