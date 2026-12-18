@@ -54,7 +54,6 @@
     $("loginPhone").disabled = true;
     $("loginCode").disabled = true;
     $("telegramBotLink").setAttribute("aria-disabled", "true");
-    $("profilePanel").classList.remove("hidden");
     loadProfile();
     refreshRooms();
   }
