@@ -42,9 +42,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Configure Android SDK tools
-        uses: android-actions/setup-android@v3
-
       - name: Configure stable release signing (when repository secrets exist)
         env:
           PLAYHUB_KEYSTORE_BASE64: ${{ secrets.PLAYHUB_KEYSTORE_BASE64 }}
