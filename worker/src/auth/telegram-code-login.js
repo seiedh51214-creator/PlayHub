@@ -152,8 +152,6 @@ export async function createTelegramLoginRequest({ phone, clientIp }, env, now =
   const rate = await db.prepare("INSERT INTO auth_login_rate_limits (bucket_key, window_start, attempts, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(bucket_key) DO UPDATE SET attempts = CASE WHEN auth_login_rate_limits.window_start = excluded.window_start THEN auth_login_rate_limits.attempts + 1 ELSE 1 END, window_start = excluded.window_start, updated_at = excluded.updated_at RETURNING attempts").bind(ipKey, windowStart, nowSeconds).first();
   if ((rate?.attempts ?? 0) > 5) return { ok: false, error: "too_many_requests" };
   const phoneHash = await hmacLoginCode("phone:" + normalizedPhone, phoneSecret);
-  const linkedPhone = await db.prepare("SELECT id FROM users WHERE phone_hash = ? LIMIT 1").bind(phoneHash).first();
-  if (linkedPhone) return { ok: false, error: "phone_already_linked" };
   const random = new Uint8Array(32); crypto.getRandomValues(random);
   const payload = bytesToBase64Url(random), requestHash = await sha256Hex(payload);
   const expiresAt = nowSeconds + REQUEST_TTL_SECONDS;
