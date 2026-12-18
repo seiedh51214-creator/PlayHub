@@ -41,7 +41,6 @@
     $("loginBtn").disabled = true;
     $("requestCodeBtn").disabled = true;
     $("loginPhone").disabled = true;
-    $("displayName").disabled = true;
     $("loginCode").disabled = true;
     $("telegramBotLink").setAttribute("aria-disabled", "true");
     refreshRooms();
@@ -77,13 +76,12 @@
   }
   async function login() {
     const code = normalizeDigits($("loginCode").value);
-    const displayName = $("displayName").value.trim().slice(0, 24);
     if (!/^\d{8}$/.test(code)) return toast("کد ورود باید ۸ رقم باشد");
     $("loginBtn").disabled = true;
     try {
       const data = await api("/api/v1/auth/telegram/verify", {
         method: "POST",
-        body: JSON.stringify({ code, displayName })
+        body: JSON.stringify({ code })
       });
       token = data.accessToken;
       localStorage.setItem("playhub_token", token);
