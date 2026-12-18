@@ -259,7 +259,7 @@ export async function verifyTelegramLoginCode({ code, clientIp }, env, now = Dat
   // Unique marker prevents two concurrent submissions from both treating the same challenge as consumed.
   const markerBytes = new Uint32Array(1);
   crypto.getRandomValues(markerBytes);
-  const consumedMarker = now * 1000 + (markerBytes[0] % 1000);
+  const consumedMarker = nowSeconds * 1_000_000 + (markerBytes[0] % 1_000_000);
 
   const results = await db.batch([
     db.prepare(`
