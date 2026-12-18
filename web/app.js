@@ -103,7 +103,7 @@
   }
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
   async function createRoom(gameType) {
-    if (!token) return toast("ابتدا وارد حساب مهمان شو");
+    if (!token) return toast("ابتدا وارد PlayHub شو");
     try {
       const maxPlayers = gameType === "chess" ? 2 : 4;
       const data = await api("/api/v1/rooms", { method: "POST", body: JSON.stringify({ gameType, maxPlayers, visibility: "public" }) });
@@ -112,7 +112,7 @@
     } catch (e) { toast(e.message); }
   }
   async function joinRoom(id) {
-    if (!token) return toast("ابتدا وارد حساب مهمان شو");
+    if (!token) return toast("ابتدا وارد PlayHub شو");
     try {
       const data = await api("/api/v1/rooms/" + encodeURIComponent(id) + "/join", { method: "POST", body: "{}" });
       await connectRoom(data.room.id, data.room.gameType || data.room.game_type, false);
