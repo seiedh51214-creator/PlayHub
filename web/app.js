@@ -58,7 +58,7 @@
     }
   }
   async function login() {
-    const code = $("loginCode").value.replace(/\D/g, "").slice(0, 8);
+    const code = normalizeDigits($("loginCode").value);
     const displayName = $("displayName").value.trim().slice(0, 24);
     if (!/^\d{8}$/.test(code)) return toast("کد ورود باید ۸ رقم باشد");
     $("loginBtn").disabled = true;
@@ -93,6 +93,13 @@
         row.append(info, button); list.append(row);
       }
     } catch (e) { $("roomsList").innerHTML = '<div class="empty">خطا در دریافت اتاق‌ها: ' + escapeHtml(e.message) + '</div>'; }
+  }
+  function normalizeDigits(value) {
+    return String(value)
+      .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 1776))
+      .replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 1632))
+      .replace(/\D/g, "")
+      .slice(0, 8);
   }
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
   async function createRoom(gameType) {
