@@ -206,8 +206,6 @@ main = main.replace(
 main = main.replace(
     '        TextButton(onClick = onLogin, colors = ButtonDefaults.textButtonColors(containerColor = Lime, contentColor = Ink)) {',
     '        if (loggedInName == null) TextButton(onClick = onLogin, colors = ButtonDefaults.textButtonColors(containerColor = Lime, contentColor = Ink)) {'
-),
-    '        if (loggedInName != null) TextButton(onClick = onProfile, colors = ButtonDefaults.textButtonColors(containerColor = PanelSoft, contentColor = Lime)) { Icon(Icons.Default.AccountCircle, null); Text("پروفایل", fontSize = 11.sp) }\n        TextButton(onClick = onLogin, colors = ButtonDefaults.textButtonColors(containerColor = Lime, contentColor = Ink)) {'
 )
 if "ProfileSocialDialog(context = appContext" not in main:
     raise SystemExit("Native profile dialog insertion failed")
