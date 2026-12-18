@@ -9,7 +9,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -83,12 +82,14 @@ object PlayHubApi {
         require(roomId.matches(Regex("[a-fA-F0-9-]{36}"))) { "شناسه اتاق معتبر نیست." }
         val result = execute(context, "$API_PREFIX/rooms/$roomId/ticket", "POST", JSONObject(), true)
         val socketUrl = result.getString("websocketUrl")
-        val parsed = socketUrl.toHttpUrlOrNull()
-            ?: throw IOException("آدرس WebSocket دریافتی معتبر نیست.")
+        val parsed = try { java.net.URI(socketUrl) }
+            catch (_: Exception) { throw IOException("آدرس WebSocket دریافتی معتبر نیست.") }
         require(parsed.scheme == "wss" && parsed.host == "playhub-api.seiedh51214.workers.dev") {
             "سرور آدرس WebSocket خارج از دامنه امن PlayHub برگرداند."
         }
-        val request = Request.Builder().url(parsed).header("Origin", "https://seiedh51214-creator.github.io").build()
+        // OkHttp's WebSocket API accepts HTTPS URLs and upgrades them to WSS internally.
+        val httpsUrl = socketUrl.replaceFirst("wss://", "https://")
+        val request = Request.Builder().url(httpsUrl).build()
         return client.newWebSocket(request, listener)
     }
 
