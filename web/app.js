@@ -39,23 +39,41 @@
     $("accountStatus").textContent = "وارد شدی: " + user.displayName;
     $("loginBtn").textContent = "ورود انجام شد";
     $("loginBtn").disabled = true;
+    $("requestCodeBtn").disabled = true;
+    $("loginPhone").disabled = true;
     $("displayName").disabled = true;
     $("loginCode").disabled = true;
     $("telegramBotLink").setAttribute("aria-disabled", "true");
     refreshRooms();
   }
-  async function loadTelegramBot() {
+  async function requestTelegramCode() {
+    const phone = normalizePhoneDigits($("loginPhone").value);
+    if (!/^09\\d{9}$/.test(phone)) return toast("شماره موبایل باید با 09 شروع شود و ۱۱ رقم باشد");
+    $("requestCodeBtn").disabled = true;
+    $("accountStatus").textContent = "در حال ایجاد درخواست ورود امن...";
     try {
-      const data = await api("/api/v1/auth/telegram/info");
+      const data = await api("/api/v1/auth/telegram/request", {
+        method: "POST",
+        body: JSON.stringify({ phone })
+      });
       botUrl = data.botUrl;
       $("telegramBotLink").href = botUrl;
       $("telegramBotLink").setAttribute("aria-disabled", "false");
-    } catch {
-      botUrl = "";
-      $("telegramBotLink").removeAttribute("href");
-      $("telegramBotLink").setAttribute("aria-disabled", "true");
-      $("accountStatus").textContent = "اتصال ربات تلگرام هنوز روی سرور کامل نشده است.";
+      $("accountStatus").textContent = "درخواست ثبت شد. حالا روی «ورود به ربات تلگرام» بزن، Start را انتخاب کن و شماره خودت را تأیید کن. کد به همین ربات ارسال می‌شود.";
+      toast("درخواست ورود ساخته شد؛ ربات را باز کن");
+    } catch (e) {
+      $("accountStatus").textContent = e.message;
+      toast(e.message);
+    } finally {
+      $("requestCodeBtn").disabled = false;
     }
+  }
+  function normalizePhoneDigits(value) {
+    return String(value)
+      .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 1776))
+      .replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 1632))
+      .replace(/[^0-9]/g, "")
+      .slice(0, 16);
   }
   async function login() {
     const code = normalizeDigits($("loginCode").value);
@@ -151,6 +169,7 @@
     refreshRooms();
   }
 
+  $("requestCodeBtn").addEventListener("click", requestTelegramCode);
   $("loginBtn").addEventListener("click", login);
   $("refreshBtn").addEventListener("click", refreshRooms);
   $("joinBtn").addEventListener("click", () => {
@@ -167,7 +186,6 @@
 
   (async () => {
     await checkServer();
-    await loadTelegramBot();
     if (token) {
       try {
         const data = await api("/api/v1/me");
@@ -175,12 +193,12 @@
         else {
           token = "";
           localStorage.removeItem("playhub_token");
-          $("accountStatus").textContent = "برای استفاده از حساب مشترک، با ربات تلگرام وارد شو.";
+          $("accountStatus").textContent = "برای استفاده از حساب مشترک، ورود تلگرامی را تکمیل کن.";
         }
       } catch {
         token = "";
         localStorage.removeItem("playhub_token");
-        $("accountStatus").textContent = "نشست قبلی معتبر نیست؛ از طریق ربات تلگرام وارد شو.";
+        $("accountStatus").textContent = "نشست قبلی معتبر نیست؛ دوباره شماره‌ات را وارد کن.";
       }
     }
   })();
