@@ -118,6 +118,49 @@ async function consumeVerifyRateLimit(db, secret, clientIp, nowSeconds) {
     (hourRow?.attempts ?? 0) <= MAX_VERIFY_PER_HOUR;
 }
 
+const REQUEST_TTL_SECONDS = 10 * 60;
+
+export function normalizeRequestedIranPhone(value) {
+  if (typeof value !== "string") return null;
+  const digits = value.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776)).replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 1632)).replace(/[\s()-]/g, "");
+  let normalized = digits;
+  if (/^09\d{9}$/.test(digits)) normalized = "+98" + digits.slice(1);
+  else if (/^989\d{9}$/.test(digits)) normalized = "+" + digits;
+  else if (/^00989\d{9}$/.test(digits)) normalized = "+" + digits.slice(2);
+  else if (/^\+989\d{9}$/.test(digits)) normalized = digits;
+  return /^\+989\d{9}$/.test(normalized) ? normalized : null;
+}
+
+async function telegramRequestBotLink(env, payload) {
+  if (!env.TELEGRAM_BOT_TOKEN) throw new Error("telegram_bot_token_missing");
+  const response = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/getMe");
+  const result = await response.json();
+  if (!response.ok || !result.ok || !result.result?.username) throw new Error("telegram_bot_info_failed");
+  return "https://t.me/" + result.result.username + "?start=" + payload;
+}
+
+export async function createTelegramLoginRequest({ phone, clientIp }, env, now = Date.now()) {
+  const normalizedPhone = normalizeRequestedIranPhone(phone);
+  if (!normalizedPhone) return { ok: false, error: "invalid_iran_mobile" };
+  const db = database(env), nowSeconds = Math.floor(now / 1000);
+  const secret = env.OTP_HMAC_SECRET, phoneSecret = env.PHONE_HASH_SECRET;
+  if (typeof secret !== "string" || secret.length < 32) throw new Error("otp_hmac_secret_missing_or_weak");
+  if (typeof phoneSecret !== "string" || phoneSecret.length < 32) throw new Error("phone_hash_secret_missing_or_weak");
+  const safeIp = typeof clientIp === "string" && clientIp.length <= 64 ? clientIp : "unknown";
+  const ipKey = await hmacLoginCode("request-hour:" + safeIp, secret);
+  const windowStart = Math.floor(nowSeconds / 3600) * 3600;
+  const rate = await db.prepare("INSERT INTO auth_login_rate_limits (bucket_key, window_start, attempts, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(bucket_key) DO UPDATE SET attempts = CASE WHEN auth_login_rate_limits.window_start = excluded.window_start THEN auth_login_rate_limits.attempts + 1 ELSE 1 END, window_start = excluded.window_start, updated_at = excluded.updated_at RETURNING attempts").bind(ipKey, windowStart, nowSeconds).first();
+  if ((rate?.attempts ?? 0) > 5) return { ok: false, error: "too_many_requests" };
+  const phoneHash = await hmacLoginCode("phone:" + normalizedPhone, phoneSecret);
+  const linkedPhone = await db.prepare("SELECT id FROM users WHERE phone_hash = ? LIMIT 1").bind(phoneHash).first();
+  if (linkedPhone) return { ok: false, error: "phone_already_linked" };
+  const random = new Uint8Array(32); crypto.getRandomValues(random);
+  const payload = bytesToBase64Url(random), requestHash = await sha256Hex(payload);
+  const expiresAt = nowSeconds + REQUEST_TTL_SECONDS;
+  await db.prepare("INSERT INTO telegram_login_requests (request_hash, phone_hash, expires_at, created_at) VALUES (?, ?, ?, ?)").bind(requestHash, phoneHash, expiresAt, nowSeconds).run();
+  const botUrl = await telegramRequestBotLink(env, "ph_" + payload);
+  return { ok: true, botUrl, expiresIn: REQUEST_TTL_SECONDS };
+}
 export async function issueTelegramLoginCode(message, env, now = Date.now()) {
   const contact = validateTelegramContact(message);
   if (!contact.ok) {
@@ -312,23 +355,46 @@ export async function handleTelegramUpdate(update, env) {
   const message = update?.message;
   if (!message || message.chat?.type !== "private") return { ok: true, ignored: true };
 
-  if (message.contact) return issueTelegramLoginCode(message, env);
-
-  const command = typeof message.text === "string" ? message.text.trim().split(/\s+/, 1)[0] : "";
-  if (command === "/start" || command === "/login") {
-    await sendTelegramMessage(
-      env,
-      message.chat.id,
-      "برای ساخت حساب PlayHub، شماره‌ای را که از دکمه رسمی تلگرام می‌فرستی فقط برای اتصال حساب استفاده می‌کنیم؛ شماره خام نگهداری نمی‌شود و اثر انگشت رمزنگاری‌شده آن برای جلوگیری از حساب تکراری ذخیره می‌شود. فقط شماره خودت را ارسال کن.",
-      {
-        keyboard: [[{ text: "اشتراک‌گذاری شماره تلفن", request_contact: true }]],
-        resize_keyboard: true,
-        one_time_keyboard: true,
-      },
-    );
-    return { ok: true, action: "contact_requested" };
+  if (message.contact) {
+    const contact = validateTelegramContact(message);
+    if (!contact.ok) {
+      await sendTelegramMessage(env, message.chat.id, "برای امنیت، فقط شمارهٔ خودت را از دکمهٔ رسمی تلگرام ارسال کن.", { remove_keyboard: true });
+      return contact;
+    }
+    const db = database(env), nowSeconds = Math.floor(Date.now() / 1000);
+    const phoneHash = await hmacLoginCode("phone:" + contact.phoneE164, env.PHONE_HASH_SECRET);
+    const pending = await db.prepare("SELECT request_hash, phone_hash FROM telegram_login_requests WHERE telegram_user_id = ? AND consumed_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1").bind(contact.telegramUserId, nowSeconds).first();
+    if (!pending) {
+      await sendTelegramMessage(env, message.chat.id, "درخواستی برای ورود پیدا نشد یا منقضی شده است. ابتدا شماره را در سایت یا اپ PlayHub وارد کن و از همان‌جا وارد ربات شو.", { remove_keyboard: true });
+      return { ok: false, error: "login_request_missing" };
+    }
+    if (!constantTimeEqual(pending.phone_hash, phoneHash)) {
+      await sendTelegramMessage(env, message.chat.id, "این شماره با شماره‌ای که در PlayHub وارد کرده‌ای مطابقت ندارد. دوباره از سایت یا اپ درخواست ورود بده و همان شماره را تأیید کن.", { remove_keyboard: true });
+      return { ok: false, error: "phone_mismatch" };
+    }
+    const issued = await issueTelegramLoginCode(message, env);
+    if (issued.ok) await db.prepare("UPDATE telegram_login_requests SET consumed_at = ? WHERE request_hash = ? AND consumed_at IS NULL").bind(nowSeconds, pending.request_hash).run();
+    return issued;
   }
 
+  const text = typeof message.text === "string" ? message.text.trim() : "";
+  const commandMatch = text.match(/^\/(?:start|login)(?:@\w+)?(?:\s+(\S+))?/i);
+  if (commandMatch) {
+    const payload = commandMatch[1] || "", requestPayload = payload.startsWith("ph_") ? payload.slice(3) : "";
+    if (!requestPayload) {
+      await sendTelegramMessage(env, message.chat.id, "برای ورود به PlayHub، ابتدا شمارهٔ موبایل را در سایت یا اپلیکیشن وارد کن؛ سپس دکمهٔ «ورود به ربات و دریافت کد» را بزن.", { remove_keyboard: true });
+      return { ok: true, action: "website_request_required" };
+    }
+    const requestHash = await sha256Hex(requestPayload), db = database(env), nowSeconds = Math.floor(Date.now() / 1000);
+    const pending = await db.prepare("SELECT request_hash FROM telegram_login_requests WHERE request_hash = ? AND consumed_at IS NULL AND expires_at > ?").bind(requestHash, nowSeconds).first();
+    if (!pending) {
+      await sendTelegramMessage(env, message.chat.id, "لینک ورود معتبر نیست یا منقضی شده است. دوباره از سایت یا اپ PlayHub درخواست ورود بده.", { remove_keyboard: true });
+      return { ok: false, error: "login_request_invalid" };
+    }
+    await db.prepare("UPDATE telegram_login_requests SET telegram_user_id = ? WHERE request_hash = ? AND consumed_at IS NULL AND expires_at > ?").bind(String(message.from.id), requestHash, nowSeconds).run();
+    await sendTelegramMessage(env, message.chat.id, "درخواست ورود PlayHub پیدا شد. حالا شمارهٔ موبایلی را که در سایت یا اپ وارد کردی، با دکمهٔ زیر تأیید و به اشتراک بگذار.", { keyboard: [[{ text: "تأیید و اشتراک‌گذاری شماره", request_contact: true }]], resize_keyboard: true, one_time_keyboard: true });
+    return { ok: true, action: "contact_requested" };
+  }
   return { ok: true, ignored: true };
 }
 
