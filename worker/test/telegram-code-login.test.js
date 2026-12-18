@@ -47,6 +47,7 @@ test("rejects group chats, missing ownership and malformed phone numbers", () =>
 
 test("generates fixed-length numeric codes with leading zeroes preserved", () => {
   const deterministicCrypto = {
+    subtle: globalThis.crypto.subtle,
     getRandomValues(array) {
       array[0] = 7;
       return array;
