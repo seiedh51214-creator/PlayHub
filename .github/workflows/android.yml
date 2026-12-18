@@ -87,7 +87,10 @@ jobs:
               }
           '''
           s = s.replace(anchor, signing, 1)
-          s = s.replace('    buildTypes {', '    buildTypes {\n        getByName("release") { if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release") }')
+          s = s.replace(
+              '    kotlinOptions { jvmTarget = "17" }\n}',
+              '    kotlinOptions { jvmTarget = "17" }\n    buildTypes {\n        getByName("release") { if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release") }\n    }\n}'
+          )
           p.write_text(s)
           PY
 
