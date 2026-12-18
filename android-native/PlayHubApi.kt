@@ -13,7 +13,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-data class PlayHubUser(val id: String, val displayName: String)
+data class PlayHubUser(val id: String, val displayName: String, val provider: String = "telegram")
 data class PlayHubSession(val user: PlayHubUser, val expiresInSeconds: Long)
 
 class PlayHubApiException(val statusCode: Int, message: String) : IOException(message)
@@ -50,7 +50,40 @@ object PlayHubApi {
     suspend fun me(context: Context): PlayHubUser {
         val result = execute(context, "$API_PREFIX/me", "GET", null, authenticated = true)
         val user = result.getJSONObject("user")
-        return PlayHubUser(user.getString("id"), user.optString("displayName", "کاربر PlayHub"))
+        return PlayHubUser(user.getString("id"), user.optString("displayName", "کاربر PlayHub"), user.optString("provider", "guest"))
+    }
+
+    suspend fun telegramBotUrl(context: Context): String {
+        val result = execute(context, "$API_PREFIX/auth/telegram/info", "GET", null, authenticated = false)
+        val url = result.getString("botUrl")
+        val parsed = try { java.net.URI(url) }
+            catch (_: Exception) { throw IOException("آدرس ربات تلگرام معتبر نیست.") }
+        require(parsed.scheme == "https" && parsed.host == "t.me" && parsed.path.length > 1) {
+            "سرور آدرس ربات تلگرام نامعتبر برگرداند."
+        }
+        return url
+    }
+
+    suspend fun verifyTelegramCode(
+        context: Context,
+        code: String,
+        displayName: String
+    ): PlayHubSession {
+        val safeCode = code.filter(Char::isDigit).take(8)
+        require(safeCode.matches(Regex("\\d{8}"))) { "کد ورود باید ۸ رقم باشد." }
+        val payload = JSONObject()
+            .put("code", safeCode)
+            .put("displayName", displayName.trim().take(24))
+        val result = execute(context, "$API_PREFIX/auth/telegram/verify", "POST", payload, authenticated = false)
+        val userJson = result.getJSONObject("user")
+        require(userJson.optString("provider") == "telegram") { "حساب تلگرام تأیید نشد." }
+        val token = result.getString("accessToken")
+        require(token.length >= 32) { "سرور توکن نامعتبر برگرداند." }
+        SecureTokenStore.save(context.applicationContext, token)
+        return PlayHubSession(
+            PlayHubUser(userJson.getString("id"), userJson.optString("displayName", "کاربر PlayHub"), "telegram"),
+            result.optLong("expiresIn", 0L)
+        )
     }
 
     suspend fun createRoom(
