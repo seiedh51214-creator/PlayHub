@@ -191,14 +191,14 @@
     botSockets.forEach((ws) => { try { ws.close(); } catch {} });
     botSockets = [];
   }
-  async function createRoom(gameType, withBot = false) {
+  async function createRoom(gameType, withBot = false, isPrivate = false) {
     if (!token) return toast("ابتدا با تلگرام وارد PlayHub شو");
     try {
       closeSockets();
       const maxPlayers = gameType === "chess" ? 2 : 4;
       const data = await api("/api/v1/rooms", {
         method: "POST",
-        body: JSON.stringify({ gameType, maxPlayers, visibility: "public" })
+        body: JSON.stringify({ gameType, maxPlayers, visibility: isPrivate ? "private" : "public" })
       });
       let bots = [];
       if (withBot) {
@@ -337,7 +337,10 @@
     btn.addEventListener("click", () => createRoom(btn.dataset.game, false));
   });
   document.querySelectorAll(".create-bot").forEach((btn) => {
-    btn.addEventListener("click", () => createRoom(btn.dataset.game, true));
+    btn.addEventListener("click", () => createRoom(btn.dataset.game, true, false));
+  });
+  document.querySelectorAll(".create-private").forEach((btn) => {
+    btn.addEventListener("click", () => createRoom(btn.dataset.game, false, true));
   });
   $("leaveBtn").addEventListener("click", leaveRoom);
   $("copyRoomBtn").addEventListener("click", async () => {
