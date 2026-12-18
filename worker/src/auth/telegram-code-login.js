@@ -246,7 +246,7 @@ export async function issueTelegramLoginCode(message, env, now = Date.now()) {
   return { ok: true, expiresIn: CODE_TTL_SECONDS };
 }
 
-export async function verifyTelegramLoginCode({ code, clientIp, displayName }, env, now = Date.now()) {
+export async function verifyTelegramLoginCode({ code, clientIp }, env, now = Date.now()) {
   if (typeof code !== "string" || !/^\d{8}$/.test(code)) {
     return { ok: false, error: "invalid_or_expired_code" };
   }
@@ -315,7 +315,7 @@ export async function verifyTelegramLoginCode({ code, clientIp, displayName }, e
         END,
         updated_at = excluded.updated_at
     `).bind(
-      (typeof displayName === "string" ? displayName.trim().slice(0, 24) : "") || "کاربر PlayHub",
+      "کاربر PlayHub",
       new Date(now).toISOString(), new Date(now).toISOString(),
       challenge.telegram_user_id, challenge.id, consumedMarker,
     ),
