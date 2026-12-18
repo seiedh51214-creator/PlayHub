@@ -1,0 +1,32 @@
+name: PlayHub Worker Rules Tests
+
+on:
+  push:
+    branches: [main, feature/playhub-uno-engine]
+    paths:
+      - "worker/**"
+      - ".github/workflows/worker-rules-tests.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "worker/**"
+      - ".github/workflows/worker-rules-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  uno-rules:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run UNO rules tests
+        run: npm test
