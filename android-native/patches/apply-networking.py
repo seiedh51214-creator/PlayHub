@@ -74,7 +74,6 @@ private fun TelegramLoginDialog(onDismiss: () -> Unit, onLoggedIn: (String) -> U
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     var phone by remember { mutableStateOf("") }
-    var displayName by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var botUrl by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -118,13 +117,6 @@ private fun TelegramLoginDialog(onDismiss: () -> Unit, onLoggedIn: (String) -> U
                         }
                     }
                 ) { Text(if (busy) "در حال ثبت درخواست..." else "دریافت کد و ورود به ربات", color = Lime) }
-                OutlinedTextField(
-                    value = displayName,
-                    onValueChange = { displayName = it.take(24); error = null },
-                    singleLine = true,
-                    label = { Text("نام نمایشی (اختیاری)") },
-                    placeholder = { Text("مثلاً Player") }
-                )
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = code,
@@ -147,7 +139,7 @@ private fun TelegramLoginDialog(onDismiss: () -> Unit, onLoggedIn: (String) -> U
                     error = null
                     scope.launch {
                         try {
-                            val session = PlayHubApi.verifyTelegramCode(context, code, displayName)
+                            val session = PlayHubApi.verifyTelegramCode(context, code)
                             onLoggedIn(session.user.displayName)
                         } catch (e: Exception) {
                             error = e.message ?: "کد ورود تأیید نشد."
