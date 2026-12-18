@@ -6,6 +6,7 @@ on:
     paths:
       - "worker/**"
       - ".github/workflows/worker-rules-tests.yml"
+      - "scripts/staging-telegram-auth-smoke.mjs"
   pull_request:
     branches: [main, feature/android-secure-networking]
     paths:
@@ -30,3 +31,8 @@ jobs:
           node-version: 22
       - name: Run Worker module tests
         run: npm test
+      - name: Smoke-test deployed staging Telegram auth routes
+        working-directory: .
+        env:
+          STAGING_API_URL: https://playhub-api-staging.seiedh51214.workers.dev
+        run: node scripts/staging-telegram-auth-smoke.mjs
