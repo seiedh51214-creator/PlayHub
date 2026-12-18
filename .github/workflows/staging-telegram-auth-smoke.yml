@@ -5,6 +5,7 @@ on:
     branches: [feature/telegram-code-login]
     paths:
       - "scripts/staging-telegram-auth-smoke.mjs"
+      - "web/app.js"
       - ".github/workflows/staging-telegram-auth-smoke.yml"
   workflow_dispatch:
 
@@ -21,6 +22,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check website JavaScript syntax
+        run: node --check web/app.js
       - name: Verify Telegram auth staging routes
         env:
           STAGING_API_URL: https://playhub-api-staging.seiedh51214.workers.dev
