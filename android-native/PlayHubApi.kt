@@ -82,14 +82,11 @@ object PlayHubApi {
 
     suspend fun verifyTelegramCode(
         context: Context,
-        code: String,
-        displayName: String
+        code: String
     ): PlayHubSession {
         val safeCode = code.mapNotNull { it.digitToIntOrNull()?.let { digit -> ('0'.code + digit).toChar() } }.joinToString("").take(8)
         require(safeCode.matches(Regex("\\d{8}"))) { "کد ورود باید ۸ رقم باشد." }
-        val payload = JSONObject()
-            .put("code", safeCode)
-            .put("displayName", displayName.trim().take(24))
+        val payload = JSONObject().put("code", safeCode)
         val result = execute(context, "$API_PREFIX/auth/telegram/verify", "POST", payload, authenticated = false)
         val userJson = result.getJSONObject("user")
         require(userJson.optString("provider") == "telegram") { "حساب تلگرام تأیید نشد." }
