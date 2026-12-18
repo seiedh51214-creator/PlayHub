@@ -31,7 +31,8 @@ jobs:
         run: |
           mkdir extracted
           unzip -q PlayHub-Native-Android-Source.zip -d extracted
-          # The source ZIP now contains the complete API and secure token store.
+          python3 android-native/patches/apply-networking.py
+          python3 android-native/patches/apply-webview.py
 
       - name: Upload extracted Android source for secure integration review
         uses: actions/upload-artifact@v4
@@ -56,7 +57,7 @@ jobs:
           retention-days: 30
 
       - name: Publish Android APK release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: false # Keep the old native bundle out of releases until the new APK build passes QA.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: v0.1.${{ github.run_number }}
