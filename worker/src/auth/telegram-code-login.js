@@ -45,7 +45,8 @@ export function validateTelegramContact(message) {
 }
 
 export function generateTelegramLoginCode(cryptoObject = globalThis.crypto) {
-  const cryptoApi = requireCrypto(cryptoObject);
+  if (!cryptoObject?.getRandomValues) throw new Error("secure_random_unavailable");
+  const cryptoApi = cryptoObject;
   const range = 0x100000000;
   const limit = range - (range % 100000000);
   const word = new Uint32Array(1);
@@ -133,7 +134,7 @@ export async function issueTelegramLoginCode(message, env, now = Date.now()) {
   const db = database(env);
   const nowSeconds = Math.floor(now / 1000);
   const linkedPhone = await db.prepare(
-    "SELECT id FROM users WHERE phone_e164 = ? AND telegram_user_id <> ? LIMIT 1",
+    "SELECT id FROM users WHERE phone_e164 = ? AND COALESCE(telegram_user_id, '') <> ? LIMIT 1",
   ).bind(contact.phoneE164, contact.telegramUserId).first();
   if (linkedPhone) {
     await sendTelegramMessage(env, contact.chatId,
