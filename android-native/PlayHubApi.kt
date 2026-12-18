@@ -13,7 +13,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-data class PlayHubUser(val id: String, val displayName: String, val provider: String = "telegram")
+data class PlayHubUser(val id: String, val displayName: String, val provider: String = "guest")
 data class PlayHubSession(val user: PlayHubUser, val expiresInSeconds: Long)
 
 class PlayHubApiException(val statusCode: Int, message: String) : IOException(message)
