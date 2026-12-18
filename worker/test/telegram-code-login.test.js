@@ -5,6 +5,7 @@ import {
   generateTelegramLoginCode,
   hmacLoginCode,
   normalizeTelegramPhone,
+  normalizeRequestedIranPhone,
   validateTelegramContact,
   TELEGRAM_LOGIN_POLICY,
 } from "../src/auth/telegram-code-login.js";
@@ -72,4 +73,14 @@ test("constant-time comparison accepts exact matches only", () => {
   assert.equal(constantTimeEqual("abcdef", "abcdeg"), false);
   assert.equal(constantTimeEqual("abc", "abcd"), false);
   assert.equal(constantTimeEqual(null, "abcd"), false);
+});
+
+test("normalizes Iranian mobile input formats for phone-first login", () => {
+  assert.equal(normalizeRequestedIranPhone("09940946359"), "+989940946359");
+  assert.equal(normalizeRequestedIranPhone("۰۹۹۴۰۹۴۶۳۵۹"), "+989940946359");
+  assert.equal(normalizeRequestedIranPhone("+989940946359"), "+989940946359");
+  assert.equal(normalizeRequestedIranPhone("00989940946359"), "+989940946359");
+  assert.equal(normalizeRequestedIranPhone("0994094635"), null);
+  assert.equal(normalizeRequestedIranPhone("09123456789"), "+989123456789");
+  assert.equal(normalizeRequestedIranPhone("123456"), null);
 });
