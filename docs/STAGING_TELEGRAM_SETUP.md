@@ -5,6 +5,7 @@
 Worker آزمایشی `playhub-api-staging` منتشر شده و به دیتابیس آزمایشی `playhub-db-staging` متصل است. این secretها در Worker آزمایشی تنظیم شده‌اند:
 
 - `OTP_HMAC_SECRET`
+- `PHONE_HASH_SECRET`
 - `TELEGRAM_WEBHOOK_SECRET`
 
 توکن ربات در محیط آزمایشی تنظیم نشده است. مقدار secret موجود در Worker اصلی قابل خواندن از API نیست و نباید در GitHub یا گفت‌وگو ارسال شود.
