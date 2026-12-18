@@ -73,19 +73,12 @@ private fun TelegramLoginDialog(onDismiss: () -> Unit, onLoggedIn: (String) -> U
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
+    var phone by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var botUrl by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(Unit) {
-        try {
-            botUrl = PlayHubApi.telegramBotUrl(context)
-        } catch (_: Exception) {
-            error = "دریافت نشانی ربات ممکن نشد؛ اتصال ربات هنوز کامل نشده است."
-        }
-    }
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -94,16 +87,37 @@ private fun TelegramLoginDialog(onDismiss: () -> Unit, onLoggedIn: (String) -> U
         text = {
             Column {
                 Text(
-                    "۱. ربات PlayHub را باز کن و شماره تلفن خودت را با دکمه تلگرام به اشتراک بگذار.\\n۲. کد ۸ رقمی ربات را اینجا وارد کن.",
+                    "۱. شماره موبایل ایران را وارد کن.\\n۲. وارد ربات PlayHub شو و شماره خودت را تأیید کن.\\n۳. کد ۸ رقمی را اینجا وارد کن.",
                     color = Muted,
                     fontSize = 12.sp,
                     lineHeight = 19.sp
                 )
                 Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { raw -> phone = raw.mapNotNull { it.digitToIntOrNull()?.let { digit -> ('0'.code + digit).toChar() } }.joinToString("").take(11); error = null },
+                    singleLine = true,
+                    label = { Text("شماره موبایل ایران") },
+                    placeholder = { Text("09940946359") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
+                )
                 TextButton(
-                    enabled = botUrl.isNotBlank() && !busy,
-                    onClick = { uriHandler.openUri(botUrl) }
-                ) { Text("بازکردن ربات تلگرام", color = Lime) }
+                    enabled = !busy && phone.length == 11,
+                    onClick = {
+                        busy = true
+                        error = null
+                        scope.launch {
+                            try {
+                                botUrl = PlayHubApi.requestTelegramCode(context, phone)
+                                uriHandler.openUri(botUrl)
+                            } catch (e: Exception) {
+                                error = e.message ?: "ساخت درخواست ورود ناموفق بود."
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    }
+                ) { Text(if (busy) "در حال ثبت درخواست..." else "دریافت کد و ورود به ربات", color = Lime) }
                 OutlinedTextField(
                     value = displayName,
                     onValueChange = { displayName = it.take(24); error = null },
