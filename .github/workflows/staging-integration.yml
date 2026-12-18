@@ -1,0 +1,21 @@
+name: PlayHub staging integration
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/android-secure-networking
+    paths:
+      - scripts/staging-smoke.mjs
+      - .github/workflows/staging-integration.yml
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test HTTPS, D1, auth, rooms, tickets and WSS
+        run: node scripts/staging-smoke.mjs
