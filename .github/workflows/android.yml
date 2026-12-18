@@ -114,11 +114,18 @@ jobs:
           retention-days: 30
 
       - name: Publish Android APK release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.PLAYHUB_RELEASE_SIGNING == 'true'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: v0.1.${{ github.run_number }}
         run: |
-          gh release create "$TAG_NAME" PlayHub.apk \
-            --title "PlayHub Android $TAG_NAME" \
-            --notes "نسخه آزمایشی اندروید PlayHub با ورود شماره موبایل و کد یک‌بارمصرف ربات تلگرام."
+          if [ "$PLAYHUB_RELEASE_SIGNING" = "true" ]; then
+            gh release create "$TAG_NAME" PlayHub.apk \
+              --title "PlayHub Android $TAG_NAME" \
+              --notes "نسخه اندروید PlayHub."
+          else
+            gh release create "$TAG_NAME" PlayHub.apk \
+              --prerelease \
+              --title "PlayHub Android $TAG_NAME (Test)" \
+              --notes "نسخه آزمایشی با امضای Debug. برای نصب تازه است؛ برای به‌روزرسانی روی نسخه قبلی مناسب نیست."
+          fi
