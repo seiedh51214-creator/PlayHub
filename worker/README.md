@@ -11,7 +11,7 @@ This directory contains maintainable, testable backend modules that are kept sep
 
 The login module expects:
 - D1 binding `PLAYHUB_DB`.
-- Worker secrets `TELEGRAM_BOT_TOKEN` and `OTP_HMAC_SECRET`.
+- Worker secrets `TELEGRAM_BOT_TOKEN`, `OTP_HMAC_SECRET`, and `PHONE_HASH_SECRET`.
 - Migration `0002_identity_social_rooms.sql` before `0003_telegram_login_rate_limits.sql`.
 - Route integration for the existing Telegram webhook and `POST /api/v1/auth/telegram/verify`.
 
