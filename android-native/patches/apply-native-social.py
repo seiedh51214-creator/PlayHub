@@ -167,6 +167,14 @@ fun ProfileSocialDialog(
 (root / "ProfileSocialDialog.kt").write_text(dialog, encoding="utf-8")
 
 main = main_path.read_text(encoding="utf-8")
+main = main.replace("private val Ink = Color(0xFF101411)", "private val Ink = Color(0xFF0D1220)")
+main = main.replace("private val Panel = Color(0xFF191F1B)", "private val Panel = Color(0xFF171F31)")
+main = main.replace("private val PanelSoft = Color(0xFF202821)", "private val PanelSoft = Color(0xFF202B40)")
+main = main.replace("private val Lime = Color(0xFFC9F269)", "private val Lime = Color(0xFF9B8CFF)")
+main = main.replace("private val Paper = Color(0xFFF3F2E9)", "private val Paper = Color(0xFFF4F6FB)")
+main = main.replace("private val Muted = Color(0xFF9DA69C)", "private val Muted = Color(0xFFA5AFC3)")
+main = main.replace("private val Coral = Color(0xFFFF8068)", "private val Coral = Color(0xFFFFB66D)")
+main = main.replace("private val Blue = Color(0xFF9BC9FF)", "private val Blue = Color(0xFF62D8D0)")
 main = main.replace(
     '    var currentUser by remember { mutableStateOf<String?>(null) }',
     '    var currentUser by remember { mutableStateOf<String?>(null) }\n    var profileData by remember { mutableStateOf<PlayHubUser?>(null) }\n    var profileOpen by remember { mutableStateOf(false) }'
