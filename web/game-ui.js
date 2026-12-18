@@ -62,14 +62,14 @@
     const table = node("div", "uno-table");
     const pile = node("div", "uno-pile");
     pile.append(node("span", "game-muted", "کارت روی زمین"));
-    const topCard = node("div", "uno-card face " + cardColor(state.topCard));
+    const topCard = node("div", "uno-playing-card face " + cardColor(state.topCard));
     topCard.append(node("strong", "", cardName(state.topCard)));
     topCard.append(node("small", "", colorName(state.topCard?.color)));
     pile.append(topCard);
     table.append(pile);
     const deck = node("div", "uno-deck");
     deck.append(node("span", "game-muted", "دسته کارت"));
-    deck.append(node("div", "uno-card back", "UNO"));
+    deck.append(node("div", "uno-playing-card back", "UNO"));
     deck.append(node("small", "game-muted", "کارت‌های باقی‌مانده در دسته مخفی"));
     table.append(deck);
     root.append(table);
@@ -86,7 +86,7 @@
     const hand = node("div", "uno-hand");
     (state.hand || []).forEach((card, index) => {
       const legalMove = playMoves.find((m) => m.index === index);
-      const button = node("button", "uno-card " + cardColor(card) + (legalMove ? " playable" : " not-playable"));
+      const button = node("button", "uno-playing-card " + cardColor(card) + (legalMove ? " playable" : " not-playable"));
       button.disabled = !legalMove || !!state.winner;
       button.append(node("strong", "", cardName(card)));
       button.append(node("small", "", colorName(card.color)));
