@@ -176,6 +176,10 @@ main = main.replace(
     '            if (user.provider == "telegram") { currentUser = user.displayName; profileData = user }'
 )
 main = main.replace(
+    '    BackHandler(enabled = selected != null || showLogin) {',
+    '    LaunchedEffect(currentUser) { if (currentUser != null) { try { profileData = PlayHubApi.me(appContext) } catch (_: Exception) { } } }\n\n    BackHandler(enabled = selected != null || showLogin) {'
+)
+main = main.replace(
     '    BackHandler(enabled = selected != null || showLogin) {\n        selected = null\n        showLogin = false\n    }',
     '    BackHandler(enabled = selected != null || showLogin || profileOpen) {\n        selected = null\n        showLogin = false\n        profileOpen = false\n    }'
 )
