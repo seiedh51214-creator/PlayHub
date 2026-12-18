@@ -1,20 +1,26 @@
-# PlayHub UNO engine (development source)
+# PlayHub Worker development modules
 
-This directory is the maintainable, testable source for the UNO rules module. It is intentionally separate from the deployed Cloudflare Worker until integration tests and a staging deployment are ready.
+This directory contains maintainable, testable backend modules that are kept separate from the currently deployed bundled Worker until route integration and staging checks are complete.
 
-## Rules implemented in this phase
+## Modules
 
-- 2–4 human players, seven cards per player, standard 108-card deck.
-- A player may stack a `draw2` only on a pending `draw2`, and a `wild4` only on a pending `wild4`.
-- Cross-stacking (`draw2` on `wild4` or vice versa) is rejected.
-- The draw penalty accumulates across a stack; the target may stack a matching penalty card or accept the full penalty and lose the turn.
-- A `wild4` may be challenged if it has not been stacked over. The challenge checks whether its player held a card matching the previous color.
-- Existing UNO call/catch behavior and the normal special-card effects are retained in the rules module.
+- `src/games/uno.js`: isolated UNO rules engine.
+- `src/auth/telegram-code-login.js`: Telegram contact ownership validation, code issuance, verification, rate limiting, and session creation for the Telegram-only login flow.
+
+## Telegram login prerequisites
+
+The login module expects:
+- D1 binding `PLAYHUB_DB`.
+- Worker secrets `TELEGRAM_BOT_TOKEN` and `OTP_HMAC_SECRET`.
+- Migration `0002_identity_social_rooms.sql` before `0003_telegram_login_rate_limits.sql`.
+- Route integration for the existing Telegram webhook and `POST /api/v1/auth/telegram/verify`.
+
+The module does not send SMS. It sends a one-time 8-digit code through the user's private Telegram chat after validating that the shared contact belongs to the sender.
 
 ## Development
 
-Run `npm test` from this directory. The module uses only Web Platform crypto APIs and has no runtime dependency.
+Run `npm test` from this directory. The modules use Node's built-in test runner and Web Crypto APIs; there are no runtime dependencies.
 
 ## Deployment boundary
 
-This module is not yet connected to the production Worker. Do not apply database migrations or deploy Worker changes as part of this phase. The next step is to wire the tested rules module into the maintainable Worker source and run room-level WebSocket integration tests against a staging database.
+The modules are not yet connected to the production Worker. Do not apply migrations to production or deploy Worker changes as part of this phase. Complete route integration, D1 migration tests, and a staging end-to-end test first.
