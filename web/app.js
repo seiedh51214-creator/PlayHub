@@ -369,7 +369,7 @@
       info.append(socialNode("strong", "", (labels[game.gameType] || "بازی") + (game.visibility === "private" ? " · خصوصی" : game.visibility === "bot" ? " · با ربات" : "")));
       info.append(socialNode("small", "", "شناسه: " + game.id));
       const resume = socialNode("button", "button secondary small", "ادامه بازی");
-      resume.addEventListener("click", () => joinRoom(game.id));
+      resume.addEventListener("click", () => { if (activeRoom === game.id && socket?.readyState === WebSocket.OPEN) showGameScreen(); else joinRoom(game.id); });
       const remove = socialNode("button", "button ghost small", "حذف از فهرست");
       remove.addEventListener("click", () => removeMyGame(game.id));
       actions.append(resume, remove); row.append(info, actions); list.append(row);
@@ -445,7 +445,7 @@
         body: "{}"
       });
       const gameType = data.room.gameType || data.room.game_type;
-      saveMyGame(data.room.id, gameType, "public");
+      saveMyGame(data.room.id, gameType, readMyGames().find(x => x.id === data.room.id)?.visibility || "public");
       await connectRoom(data.room.id, gameType);
     } catch (e) {
       toast(e.message);
@@ -461,7 +461,7 @@
   }
   async function connectRoom(id, gameType) {
     activeRoom = id;
-    saveMyGame(id, arguments[1] || "uno", readMyGames().find(x => x.id === id)?.visibility || "public");
+    saveMyGame(id, gameType, readMyGames().find(x => x.id === id)?.visibility || "public");
     $("roomChatMessages").replaceChildren(socialNode("div", "empty", "در انتظار پیام‌های بازیکنان..."));
     showGameScreen();
     $("liveTitle").textContent = "اتاق " + (labels[gameType] || "بازی");
