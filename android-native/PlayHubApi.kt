@@ -42,7 +42,7 @@ object PlayHubApi {
         require(token.length >= 32) { "سرور توکن نامعتبر برگرداند." }
         SecureTokenStore.save(context.applicationContext, token)
         return PlayHubSession(
-            PlayHubUser(userJson.getString("id"), userJson.optString("displayName", safeName)),
+            PlayHubUser(userJson.getString("id"), userJson.optString("displayName", safeName), "guest"),
             result.optLong("expiresIn", 0L)
         )
     }
@@ -69,7 +69,7 @@ object PlayHubApi {
         code: String,
         displayName: String
     ): PlayHubSession {
-        val safeCode = code.filter(Char::isDigit).take(8)
+        val safeCode = code.mapNotNull { it.digitToIntOrNull()?.let { digit -> ('0'.code + digit).toChar() } }.joinToString("").take(8)
         require(safeCode.matches(Regex("\\d{8}"))) { "کد ورود باید ۸ رقم باشد." }
         val payload = JSONObject()
             .put("code", safeCode)
