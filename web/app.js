@@ -7,6 +7,7 @@
   let activeRoom = null;
   let currentUser = null;
   let botUrl = "";
+  const MY_GAMES_KEY = "playhub_active_games_v1";
   const labels = { uno: "اونو", chess: "شطرنج" };
 
   function toast(message) {
@@ -27,7 +28,7 @@
     if (authToken) headers.Authorization = "Bearer " + authToken;
     const response = await fetch(API + path, { ...options, headers });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || ("خطای سرور: " + response.status));
+    if (!response.ok) { const error = new Error(data.error || ("خطای سرور: " + response.status)); error.status = response.status; throw error; }
     return data;
   }
   async function checkServer() {
@@ -56,6 +57,7 @@
     $("telegramBotLink").setAttribute("aria-disabled", "true");
     loadProfile();
     refreshRooms();
+    renderMyGames();
   }
   async function loadProfile() {
     try {
@@ -342,6 +344,67 @@
       $("roomsList").textContent = "خطا در دریافت اتاق‌ها: " + e.message;
     }
   }
+
+  function readMyGames() {
+    try { return JSON.parse(localStorage.getItem(MY_GAMES_KEY) || "[]").filter(x => x && x.id && x.gameType); } catch { return []; }
+  }
+  function saveMyGame(id, gameType, visibility) {
+    const games = readMyGames().filter(x => x.id !== id);
+    games.unshift({ id, gameType, visibility: visibility || "public", updatedAt: Date.now() });
+    localStorage.setItem(MY_GAMES_KEY, JSON.stringify(games.slice(0, 12)));
+    renderMyGames();
+  }
+  function removeMyGame(id) {
+    localStorage.setItem(MY_GAMES_KEY, JSON.stringify(readMyGames().filter(x => x.id !== id)));
+    renderMyGames();
+  }
+  function renderMyGames() {
+    const panel = $("myGamesPanel"), list = $("myGamesList");
+    if (!panel || !list || !token) return;
+    const games = readMyGames();
+    panel.classList.toggle("hidden", games.length === 0);
+    list.replaceChildren();
+    games.forEach(game => {
+      const row = socialNode("div", "room-item"), info = socialNode("div", "room-info"), actions = socialNode("div", "person-actions");
+      info.append(socialNode("strong", "", (labels[game.gameType] || "بازی") + (game.visibility === "private" ? " · خصوصی" : game.visibility === "bot" ? " · با ربات" : "")));
+      info.append(socialNode("small", "", "شناسه: " + game.id));
+      const resume = socialNode("button", "button secondary small", "ادامه بازی");
+      resume.addEventListener("click", () => joinRoom(game.id));
+      const remove = socialNode("button", "button ghost small", "حذف از فهرست");
+      remove.addEventListener("click", () => removeMyGame(game.id));
+      actions.append(resume, remove); row.append(info, actions); list.append(row);
+    });
+    if (!games.length) list.append(socialNode("div", "empty", "هنوز بازی فعالی ثبت نشده است."));
+  }
+  function showGameScreen() {
+    document.body.classList.add("game-active");
+    $("livePanel").classList.remove("hidden");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function backToHome() {
+    document.body.classList.remove("game-active");
+    refreshRooms(); renderMyGames();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function addRoomChatMessage(message) {
+    const list = $("roomChatMessages"); if (!list) return;
+    if (list.querySelector(".empty")) list.replaceChildren();
+    const item = socialNode("div", "room-chat-message" + (message.userId === currentUser?.id ? " mine" : ""));
+    item.append(socialNode("strong", "", message.displayName || "بازیکن"));
+    item.append(socialNode("span", "", message.text || message.emoji || ""));
+    item.append(socialNode("small", "", new Date(message.createdAt || Date.now()).toLocaleTimeString("fa-IR", {hour:"2-digit",minute:"2-digit"})));
+    list.append(item); while (list.children.length > 100) list.firstChild.remove(); list.scrollTop = list.scrollHeight;
+  }
+  function sendRoomChat(event) {
+    event.preventDefault(); const text = $("roomChatInput").value.trim();
+    if (!text || !socket || socket.readyState !== WebSocket.OPEN) return toast("اتصال بازی برقرار نیست");
+    socket.send(JSON.stringify({ type: "chat", text })); $("roomChatInput").value = "";
+  }
+  function sendRoomReaction(emoji) {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return toast("اتصال بازی برقرار نیست");
+    socket.send(JSON.stringify({ type: "reaction", emoji }));
+  }
+
   function closeSockets() {
     if (socket) socket.close();
     socket = null;
@@ -365,6 +428,7 @@
         });
         bots = botData.bots || [];
       }
+      saveMyGame(data.room.id, gameType, withBot ? "bot" : isPrivate ? "private" : "public");
       await connectRoom(data.room.id, gameType);
       for (const bot of bots) await connectBot(data.room.id, bot);
       refreshRooms();
@@ -380,7 +444,9 @@
         method: "POST",
         body: "{}"
       });
-      await connectRoom(data.room.id, data.room.gameType || data.room.game_type);
+      const gameType = data.room.gameType || data.room.game_type;
+      saveMyGame(data.room.id, gameType, "public");
+      await connectRoom(data.room.id, gameType);
     } catch (e) {
       toast(e.message);
     }
@@ -395,7 +461,9 @@
   }
   async function connectRoom(id, gameType) {
     activeRoom = id;
-    $("livePanel").classList.remove("hidden");
+    saveMyGame(id, arguments[1] || "uno", readMyGames().find(x => x.id === id)?.visibility || "public");
+    $("roomChatMessages").replaceChildren(socialNode("div", "empty", "در انتظار پیام‌های بازیکنان..."));
+    showGameScreen();
     $("liveTitle").textContent = "اتاق " + (labels[gameType] || "بازی");
     $("liveRoomId").textContent = id;
     $("liveStatus").textContent = "در حال اتصال";
@@ -414,6 +482,7 @@
       try {
         const data = JSON.parse(event.data);
         if (data.type === "connected") log("به اتاق بازی متصل شدی");
+        else if (data.type === "chat_message" || data.type === "reaction") addRoomChatMessage(data);
         else if (data.type === "waiting") {
           $("gameBoard").textContent = "در انتظار بازیکن دوم...";
           log("در انتظار بازیکن دیگر (" + data.players + "/" + data.required + ")");
@@ -475,10 +544,9 @@
     botSocket.addEventListener("error", () => log("ارتباط ربات با اتاق برقرار نشد"));
   }
   function leaveRoom() {
-    closeSockets();
-    activeRoom = null;
-    $("livePanel").classList.add("hidden");
-    refreshRooms();
+    const leaving = activeRoom; closeSockets(); activeRoom = null;
+    if (leaving) removeMyGame(leaving);
+    $("livePanel").classList.add("hidden"); backToHome();
   }
 
   $("requestCodeBtn").addEventListener("click", requestTelegramCode);
@@ -505,6 +573,10 @@
     btn.addEventListener("click", () => createRoom(btn.dataset.game, false, true));
   });
   $("leaveBtn").addEventListener("click", leaveRoom);
+  $("backHomeBtn").addEventListener("click", backToHome);
+  $("refreshMyGamesBtn").addEventListener("click", renderMyGames);
+  $("roomChatForm").addEventListener("submit", sendRoomChat);
+  document.querySelectorAll(".reaction-button").forEach(button => button.addEventListener("click", () => sendRoomReaction(button.dataset.emoji)));
   $("copyRoomBtn").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText($("liveRoomId").textContent);
@@ -514,22 +586,23 @@
     }
   });
 
-  (async () => {
-    await checkServer();
-    if (token) {
+  async function restoreSession() {
+    if (!token) return;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
         const data = await api("/api/v1/me");
-        if (data.user.provider === "telegram") setAccount(data.user);
-        else {
-          token = "";
-          localStorage.removeItem("playhub_token");
-          $("accountStatus").textContent = "برای استفاده از حساب مشترک، ورود تلگرامی را تکمیل کن.";
+        if (data.user.provider === "telegram") { setAccount(data.user); return; }
+        token = ""; localStorage.removeItem("playhub_token");
+        $("accountStatus").textContent = "برای استفاده از حساب مشترک، ورود تلگرامی را تکمیل کن."; return;
+      } catch (error) {
+        if (error.status === 401 || error.status === 403) {
+          token = ""; localStorage.removeItem("playhub_token");
+          $("accountStatus").textContent = "نشست قبلی منقضی شده است؛ دوباره با تلگرام وارد شو."; return;
         }
-      } catch {
-        token = "";
-        localStorage.removeItem("playhub_token");
-        $("accountStatus").textContent = "نشست قبلی معتبر نیست؛ دوباره شماره‌ات را وارد کن.";
+        if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 700 * (attempt + 1)));
       }
     }
-  })();
+    $("accountStatus").textContent = "ارتباط موقتاً برقرار نشد؛ نشستت حفظ شده است. صفحه را دوباره بارگذاری کن.";
+  }
+  (async () => { await checkServer(); await restoreSession(); })();
 })();
