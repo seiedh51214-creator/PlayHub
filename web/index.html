@@ -12,7 +12,7 @@
   <div class="page">
     <header class="topbar">
       <a class="brand" href="./" aria-label="پلی‌هاب"><span class="brand-mark">P</span><span>Play<span>Hub</span></span></a>
-      <div class="connection"><i id="apiDot"></i><span id="apiStatus">در حال بررسی سرور...</span></div>
+      <div class="topbar-actions"><div class="connection"><i id="apiDot"></i><span id="apiStatus">در حال بررسی سرور...</span></div><button id="profileMenuBtn" class="profile-menu-btn hidden" aria-label="پروفایل و دوستان" title="پروفایل و دوستان"><span id="profileAvatar">P</span><span class="profile-menu-copy"><b id="headerDisplayName">پروفایل</b><small id="headerUsername">@username</small></span><span class="menu-chevron">⌄</span></button></div>
     </header>
     <main>
       <section class="hero">
@@ -36,16 +36,6 @@
           <button id="loginBtn" class="button secondary">تأیید کد و ورود</button>
         </div>
         <p id="accountStatus" class="hint">ابتدا شماره موبایل خود را وارد کن و «دریافت کد ورود» را بزن. سپس وارد ربات PlayHub شو و شماره‌ات را تأیید کن تا کد برایت ارسال شود. پیامک لازم نیست.</p>
-      </section>
-
-      <section id="profilePanel" class="panel profile-panel hidden">
-        <div class="section-heading"><div><span class="eyebrow">پروفایل بازیکن</span><h2>حساب تو در PlayHub</h2></div><span class="tag">شماره تأییدشده با تلگرام</span></div>
-        <div class="profile-grid">
-          <label class="field"><span>نام نمایشی</span><input id="profileDisplayName" maxlength="24" placeholder="نامی که دوستانت می‌بینند"></label>
-          <label class="field"><span>نام کاربری یکتا</span><input id="profileUsername" maxlength="20" placeholder="مثلاً player_01" dir="ltr" autocomplete="off"></label>
-          <label class="field profile-bio"><span>بیوگرافی (حداکثر ۱۶۰ نویسه)</span><textarea id="profileBio" maxlength="160" rows="3" placeholder="چند کلمه درباره خودت بنویس..."></textarea></label>
-        </div>
-        <div class="profile-footer"><p id="profileStatus" class="hint">نام کاربری فقط با حروف انگلیسی، عدد و زیرخط نوشته می‌شود.</p><button id="saveProfileBtn" class="button primary">ذخیره پروفایل</button></div>
       </section>
 
       <section class="game-grid">
@@ -85,6 +75,35 @@
         <a class="button primary button-link" href="https://github.com/seiedh51214-creator/PlayHub/releases/latest/download/PlayHub.apk" target="_blank" rel="noopener">دانلود اپلیکیشن اندروید (APK)</a>
         <p class="hint">این نسخه آزمایشی است؛ فایل را فقط روی دستگاهی نصب کن که اجازه نصب برنامه از منبع انتخابی را دارد.</p>
       </section>
+      <div id="profileDrawer" class="drawer-backdrop hidden" aria-hidden="true">
+        <aside class="profile-drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+          <div class="drawer-head"><div><span class="eyebrow">حساب PlayHub</span><h2 id="drawerTitle">پروفایل و دوستان</h2></div><button id="closeProfileDrawer" class="icon-button" aria-label="بستن">×</button></div>
+          <section class="drawer-profile">
+            <div class="profile-avatar-large" id="drawerAvatar">P</div>
+            <div class="drawer-profile-summary"><strong id="drawerDisplayName">بازیکن PlayHub</strong><span id="drawerUsername">@username</span><p id="drawerBio">هنوز بیوگرافی ثبت نشده است.</p></div>
+          </section>
+          <details class="drawer-section" open><summary>ویرایش پروفایل</summary>
+            <div class="profile-grid">
+              <label class="field"><span>نام نمایشی</span><input id="profileDisplayName" maxlength="24" placeholder="نامی که دوستانت می‌بینند"></label>
+              <label class="field"><span>نام کاربری یکتا</span><input id="profileUsername" maxlength="20" placeholder="مثلاً player_01" dir="ltr" autocomplete="off"></label>
+              <label class="field profile-bio"><span>بیوگرافی (حداکثر ۱۶۰ نویسه)</span><textarea id="profileBio" maxlength="160" rows="3" placeholder="چند کلمه درباره خودت بنویس..."></textarea></label>
+            </div>
+            <div class="profile-footer"><p id="profileStatus" class="hint">نام کاربری فقط با حروف انگلیسی، عدد و زیرخط نوشته می‌شود.</p><button id="saveProfileBtn" class="button primary">ذخیره پروفایل</button></div>
+          </details>
+          <section class="drawer-section">
+            <div class="drawer-section-title"><h3>دوستان</h3><span id="friendsCount" class="tag">۰ دوست</span></div>
+            <div class="friend-search-row"><input id="friendUsernameInput" placeholder="نام کاربری دوست، بدون @" dir="ltr" maxlength="20"><button id="sendFriendRequestBtn" class="button primary">افزودن</button></div>
+            <p id="friendsStatus" class="hint">برای پیدا کردن بازیکن، نام کاربری او را وارد کن.</p>
+            <h4>درخواست‌های دریافتی</h4><div id="incomingRequests" class="social-list"><div class="empty">درخواستی وجود ندارد.</div></div>
+            <h4>فهرست دوستان</h4><div id="friendsList" class="social-list"><div class="empty">هنوز دوستی اضافه نکرده‌ای.</div></div>
+          </section>
+          <section class="drawer-section message-section">
+            <div class="drawer-section-title"><h3>پیام‌ها</h3><span id="chatWithLabel" class="tag">یک دوست را انتخاب کن</span></div>
+            <div id="messageList" class="message-list"><div class="empty">برای شروع گفتگو، یکی از دوستانت را انتخاب کن.</div></div>
+            <form id="messageForm" class="message-compose"><input id="messageInput" maxlength="1000" placeholder="پیام بنویس..." autocomplete="off" disabled><button class="button secondary" type="submit" disabled id="sendMessageBtn">ارسال</button></form>
+          </section>
+        </aside>
+      </div>
       <div id="toast" class="toast" role="status" aria-live="polite"></div>
     </main>
     <footer><span>PlayHub</span><span>نسخه آزمایشی آنلاین</span></footer>
