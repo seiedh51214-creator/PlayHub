@@ -26,6 +26,10 @@ File: `migrations/0003_telegram_login_rate_limits.sql`
 
 Adds hashed-IP rate-limit buckets for Telegram code verification.
 
+File: `migrations/0004_phone_hash_only.sql`
+
+Removes raw phone columns and stores only a keyed HMAC fingerprint in `phone_hash`. The separate `PHONE_HASH_SECRET` must remain stable.
+
 ## Telegram-only identity flow
 
 1. The user opens the official PlayHub bot in a private Telegram chat and sends `/start`.
