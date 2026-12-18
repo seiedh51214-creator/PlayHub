@@ -42,11 +42,68 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Configure stable release signing (when repository secrets exist)
+        env:
+          PLAYHUB_KEYSTORE_BASE64: ${{ secrets.PLAYHUB_KEYSTORE_BASE64 }}
+          PLAYHUB_KEYSTORE_PASSWORD: ${{ secrets.PLAYHUB_KEYSTORE_PASSWORD }}
+          PLAYHUB_KEY_ALIAS: ${{ secrets.PLAYHUB_KEY_ALIAS }}
+          PLAYHUB_KEY_PASSWORD: ${{ secrets.PLAYHUB_KEY_PASSWORD }}
+        run: |
+          if [ -n "$PLAYHUB_KEYSTORE_BASE64" ] && [ -n "$PLAYHUB_KEYSTORE_PASSWORD" ] && [ -n "$PLAYHUB_KEY_ALIAS" ] && [ -n "$PLAYHUB_KEY_PASSWORD" ]; then
+            echo "$PLAYHUB_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/playhub-release.jks"
+            echo "PLAYHUB_KEYSTORE_PATH=$RUNNER_TEMP/playhub-release.jks" >> "$GITHUB_ENV"
+            echo "PLAYHUB_KEYSTORE_PASSWORD=$PLAYHUB_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "PLAYHUB_KEY_ALIAS=$PLAYHUB_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "PLAYHUB_KEY_PASSWORD=$PLAYHUB_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "PLAYHUB_RELEASE_SIGNING=true" >> "$GITHUB_ENV"
+          else
+            echo "PLAYHUB_RELEASE_SIGNING=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Configure Android version
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("extracted/PlayHub-Native-Android/app/build.gradle.kts")
+          s = p.read_text()
+          s = s.replace("versionCode = 1", 'versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1')
+          s = s.replace('versionName = "1.0"', 'versionName = "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "1")')
+          anchor = 'android {'
+          signing = '''
+          val releaseKeystore = System.getenv("PLAYHUB_KEYSTORE_PATH")
+          android {
+              signingConfigs {
+                  if (releaseKeystore != null) {
+                      create("release") {
+                          storeFile = file(releaseKeystore)
+                          storePassword = System.getenv("PLAYHUB_KEYSTORE_PASSWORD")
+                          keyAlias = System.getenv("PLAYHUB_KEY_ALIAS")
+                          keyPassword = System.getenv("PLAYHUB_KEY_PASSWORD")
+                      }
+                  }
+              }
+          '''
+          s = s.replace(anchor, signing, 1)
+          s = s.replace(
+              '    kotlinOptions { jvmTarget = "17" }\n}',
+              '    kotlinOptions { jvmTarget = "17" }\n    buildTypes {\n        getByName("release") { if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release") }\n    }\n}'
+          )
+          p.write_text(s)
+          PY
+
       - name: Build APK
         run: |
           cd extracted/PlayHub-Native-Android
-          gradle assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/PlayHub.apk"
+          if [ "$PLAYHUB_RELEASE_SIGNING" = "true" ]; then
+            gradle assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/PlayHub.apk"
+          else
+            gradle assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/PlayHub.apk"
+          fi
+          BUILD_TOOLS="$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$GITHUB_WORKSPACE/PlayHub.apk"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/zipalign" -c -v 4 "$GITHUB_WORKSPACE/PlayHub.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -57,7 +114,7 @@ jobs:
           retention-days: 30
 
       - name: Publish Android APK release
-        if: false # Keep the old native bundle out of releases until the new APK build passes QA.
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.PLAYHUB_RELEASE_SIGNING == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: v0.1.${{ github.run_number }}

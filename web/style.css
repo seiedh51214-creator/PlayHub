@@ -149,3 +149,22 @@
 .uno-hand .uno-playing-card.not-playable{opacity:.55}
 .uno-hand .uno-playing-card:disabled{cursor:not-allowed}
 @media(max-width:680px){.uno-hand .uno-playing-card{flex-basis:65px}}
+
+/* Dedicated game view and resumable room list */
+.game-nav-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.game-screen-heading{align-items:flex-start}.game-screen-heading h2{margin-bottom:8px}
+.room-chat{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.room-chat h3{margin:0;font-size:17px}
+.room-chat-messages{display:flex;flex-direction:column;gap:8px;min-height:110px;max-height:230px;overflow:auto;padding:12px;border:1px solid var(--line);border-radius:14px;background:#0b1220}
+.room-chat-message{max-width:88%;padding:9px 12px;border-radius:12px;background:#ffffff12;align-self:flex-start;overflow-wrap:anywhere;font-size:12px}
+.room-chat-message.mine{align-self:flex-end;background:#7778e844;border:1px solid #9b8cff55}
+.room-chat-message strong{display:block;color:var(--cyan);font-size:10px;margin-bottom:3px}
+.room-chat-message small{display:block;color:var(--muted);font-size:9px;margin-top:4px}
+.room-chat-compose{display:flex;gap:8px;margin-top:10px}
+.room-chat-compose input{flex:1;min-width:0;height:44px;padding:0 13px;border:1px solid var(--line);border-radius:11px;background:#0e1524;color:var(--text);font:inherit}
+.room-reactions{display:flex;gap:8px;justify-content:flex-start;margin-top:10px}
+.reaction-button{width:44px;height:40px;border:1px solid var(--line);border-radius:12px;background:#ffffff0b;font-size:20px;cursor:pointer}
+.game-active #livePanel{display:block!important;position:relative;margin-top:0;min-height:calc(100vh - 130px)}
+.game-active .hero,.game-active .account-panel,.game-active .game-grid,.game-active .my-games-panel,.game-active .rooms-panel,.game-active .download-panel{display:none!important}
+.game-active main{padding-top:18px}.game-active footer{display:none}
+@media(max-width:680px){.game-nav-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.game-nav-actions .button{width:100%;padding:0 8px;font-size:11px}.room-chat-compose{gap:6px}.room-chat-compose .button{padding:0 12px}.room-reactions{justify-content:space-between}.reaction-button{flex:1;max-width:52px}}
