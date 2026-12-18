@@ -133,9 +133,12 @@ export async function issueTelegramLoginCode(message, env, now = Date.now()) {
 
   const db = database(env);
   const nowSeconds = Math.floor(now / 1000);
+  const phoneSecret = env.PHONE_HASH_SECRET;
+  if (typeof phoneSecret !== "string" || phoneSecret.length < 32) throw new Error("phone_hash_secret_missing_or_weak");
+  const phoneHash = await hmacLoginCode("phone:" + contact.phoneE164, phoneSecret);
   const linkedPhone = await db.prepare(
-    "SELECT id FROM users WHERE phone_e164 = ? AND COALESCE(telegram_user_id, '') <> ? LIMIT 1",
-  ).bind(contact.phoneE164, contact.telegramUserId).first();
+    "SELECT id FROM users WHERE phone_hash = ? AND COALESCE(telegram_user_id, '') <> ? LIMIT 1",
+  ).bind(phoneHash, contact.telegramUserId).first();
   if (linkedPhone) {
     await sendTelegramMessage(env, contact.chatId,
       "این شماره قبلاً به حساب دیگری متصل شده است. برای بررسی اتصال حساب از پشتیبانی PlayHub کمک بگیر.",
@@ -162,7 +165,7 @@ export async function issueTelegramLoginCode(message, env, now = Date.now()) {
   const challengeId = crypto.randomUUID();
   const inserted = await db.prepare(`
     INSERT INTO otp_challenges
-      (id, phone_e164, telegram_user_id, code_hash, expires_at, attempts, consumed_at, created_at, last_sent_at)
+      (id, phone_hash, telegram_user_id, code_hash, expires_at, attempts, consumed_at, created_at, last_sent_at)
     SELECT ?, ?, ?, ?, ?, 0, NULL, ?, ?
     WHERE
       (SELECT COUNT(*) FROM otp_challenges
@@ -173,7 +176,7 @@ export async function issueTelegramLoginCode(message, env, now = Date.now()) {
       )
     RETURNING id
   `).bind(
-    challengeId, contact.phoneE164, contact.telegramUserId, codeHash,
+    challengeId, phoneHash, contact.telegramUserId, codeHash,
     nowSeconds + CODE_TTL_SECONDS, nowSeconds, nowSeconds,
     contact.telegramUserId, nowSeconds - ISSUE_WINDOW_SECONDS, MAX_CODES_PER_WINDOW,
     contact.telegramUserId, nowSeconds - RESEND_COOLDOWN_SECONDS,
@@ -216,7 +219,7 @@ export async function verifyTelegramLoginCode({ code, clientIp, displayName }, e
 
   const codeHash = await hmacLoginCode(code, secret);
   const challenge = await db.prepare(`
-    SELECT id, phone_e164, telegram_user_id, code_hash, expires_at, attempts
+    SELECT id, phone_hash, telegram_user_id, code_hash, expires_at, attempts
     FROM otp_challenges
     WHERE code_hash = ? AND consumed_at IS NULL AND expires_at > ?
     ORDER BY created_at DESC LIMIT 1
@@ -227,8 +230,8 @@ export async function verifyTelegramLoginCode({ code, clientIp, displayName }, e
   }
 
   const linkedPhone = await db.prepare(
-    "SELECT id FROM users WHERE phone_e164 = ? AND COALESCE(telegram_user_id, '') <> ? LIMIT 1",
-  ).bind(challenge.phone_e164, challenge.telegram_user_id).first();
+    "SELECT id FROM users WHERE phone_hash = ? AND COALESCE(telegram_user_id, '') <> ? LIMIT 1",
+  ).bind(challenge.phone_hash, challenge.telegram_user_id).first();
   if (linkedPhone) return { ok: false, error: "account_link_conflict" };
 
   const tokenBytes = new Uint8Array(32);
@@ -248,16 +251,16 @@ export async function verifyTelegramLoginCode({ code, clientIp, displayName }, e
     `).bind(consumedMarker, challenge.id, codeHash, nowSeconds),
     db.prepare(`
       INSERT INTO users
-        (id, provider, provider_user_id, created_at, last_seen_at, phone_e164, telegram_user_id)
+        (id, provider, provider_user_id, created_at, last_seen_at, phone_hash, telegram_user_id)
       SELECT ?, 'telegram', ?, ?, ?, ?, ? WHERE changes() = 1
       ON CONFLICT(provider, provider_user_id) DO UPDATE SET
         last_seen_at = excluded.last_seen_at,
-        phone_e164 = excluded.phone_e164,
+        phone_hash = excluded.phone_hash,
         telegram_user_id = excluded.telegram_user_id
     `).bind(
       crypto.randomUUID(), challenge.telegram_user_id,
       new Date(now).toISOString(), new Date(now).toISOString(),
-      challenge.phone_e164, challenge.telegram_user_id,
+      challenge.phone_hash, challenge.telegram_user_id,
     ),
     db.prepare(`
       INSERT INTO profiles (user_id, display_name, locale, created_at, updated_at)
@@ -316,7 +319,7 @@ export async function handleTelegramUpdate(update, env) {
     await sendTelegramMessage(
       env,
       message.chat.id,
-      "برای ورود به PlayHub، دکمه زیر را بزن و شماره تلفن خودت را از طریق تلگرام به اشتراک بگذار.",
+      "برای ساخت حساب PlayHub، شماره‌ای را که از دکمه رسمی تلگرام می‌فرستی فقط برای اتصال حساب استفاده می‌کنیم؛ شماره خام نگهداری نمی‌شود و اثر انگشت رمزنگاری‌شده آن برای جلوگیری از حساب تکراری ذخیره می‌شود. فقط شماره خودت را ارسال کن.",
       {
         keyboard: [[{ text: "اشتراک‌گذاری شماره تلفن", request_contact: true }]],
         resize_keyboard: true,
