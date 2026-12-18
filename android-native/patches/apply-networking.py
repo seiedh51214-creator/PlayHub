@@ -9,75 +9,115 @@ token_source = Path("android-native/SecureTokenStore.kt")
 
 text = activity.read_text(encoding="utf-8")
 text = text.replace(
-    "import android.os.Bundle\n",
-    "import android.os.Bundle\nimport androidx.compose.ui.platform.LocalContext\nimport kotlinx.coroutines.launch\n"
+    "import android.os.Bundle\\n",
+    "import android.os.Bundle\\n"
+    "import androidx.compose.ui.platform.LocalContext\\n"
+    "import androidx.compose.ui.platform.LocalUriHandler\\n"
+    "import androidx.compose.foundation.text.KeyboardOptions\\n"
+    "import androidx.compose.ui.text.input.KeyboardType\\n"
+    "import kotlinx.coroutines.launch\\n"
 )
+
 text = text.replace(
-    '    var showLogin by remember { mutableStateOf(false) }\n',
-    '''    var showLogin by remember { mutableStateOf(false) }
+    "    var showLogin by remember { mutableStateOf(false) }\\n",
+    """    var showLogin by remember { mutableStateOf(false) }
     val appContext = LocalContext.current
     var currentUser by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         try {
-            currentUser = PlayHubApi.me(appContext).displayName
+            val user = PlayHubApi.me(appContext)
+            if (user.provider == "telegram") currentUser = user.displayName
+            else PlayHubApi.clearSession(appContext)
         } catch (_: Exception) {
             PlayHubApi.clearSession(appContext)
         }
     }
-'''
+"""
 )
+
 text = text.replace(
-    '                Header(onLogin = { showLogin = true })',
-    '                Header(onLogin = { showLogin = true }, loggedInName = currentUser)'
+    "                Header(onLogin = { showLogin = true })",
+    "                Header(onLogin = { showLogin = true }, loggedInName = currentUser)"
 )
-old_dialog = '''            if (showLogin) AlertDialog(
+
+old_dialog = """            if (showLogin) AlertDialog(
                 onDismissRequest = { showLogin = false },
                 containerColor = Panel,
                 title = { Text("ورود با گوگل", color = Paper) },
                 text = { Text("اتصال ورود گوگل برای نسخه Native باید با تنظیمات OAuth اندروید تکمیل شود. در این نسخه هنوز ورود واقعی فعال نشده است.", color = Muted) },
                 confirmButton = { TextButton(onClick = { showLogin = false }) { Text("متوجه شدم", color = Lime) } }
-            )'''
-new_dialog = '''            if (showLogin) GuestLoginDialog(
+            )"""
+new_dialog = """            if (showLogin) TelegramLoginDialog(
                 onDismiss = { showLogin = false },
                 onLoggedIn = { name -> currentUser = name; showLogin = false }
-            )'''
+            )"""
 if old_dialog not in text:
     raise SystemExit("Login dialog anchor not found; refusing to patch a different UI.")
 text = text.replace(old_dialog, new_dialog)
+
 text = text.replace(
-    'private fun Header(onLogin: () -> Unit) {',
-    'private fun Header(onLogin: () -> Unit, loggedInName: String?) {'
+    "private fun Header(onLogin: () -> Unit) {",
+    "private fun Header(onLogin: () -> Unit, loggedInName: String?) {"
 )
 text = text.replace(
     '            Text("ورود با گوگل", fontSize = 11.sp, fontWeight = FontWeight.Bold)',
-    '            Text(loggedInName ?: "ورود موقت", fontSize = 11.sp, fontWeight = FontWeight.Bold)'
+    '            Text(loggedInName ?: "ورود با تلگرام", fontSize = 11.sp, fontWeight = FontWeight.Bold)'
 )
-if "private fun GuestLoginDialog(" not in text:
+
+if "private fun TelegramLoginDialog(" not in text:
     text += '''
 
 @Composable
-private fun GuestLoginDialog(onDismiss: () -> Unit, onLoggedIn: (String) -> Unit) {
+private fun TelegramLoginDialog(onDismiss: () -> Unit, onLoggedIn: (String) -> Unit) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     var displayName by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var botUrl by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        try {
+            botUrl = PlayHubApi.telegramBotUrl(context)
+        } catch (_: Exception) {
+            error = "دریافت نشانی ربات ممکن نشد؛ اتصال ربات هنوز کامل نشده است."
+        }
+    }
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = Panel,
-        title = { Text("ورود موقت به PlayHub", color = Paper) },
+        title = { Text("ورود با تلگرام به PlayHub", color = Paper) },
         text = {
             Column {
-                Text("برای آزمایش اتصال امن، یک نام نمایشی وارد کن. این روش فعلاً حساب مهمان می‌سازد.", color = Muted)
-                Spacer(Modifier.height(12.dp))
+                Text(
+                    "۱. ربات PlayHub را باز کن و شماره تلفن خودت را با دکمه تلگرام به اشتراک بگذار.\\n۲. کد ۸ رقمی ربات را اینجا وارد کن.",
+                    color = Muted,
+                    fontSize = 12.sp,
+                    lineHeight = 19.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                TextButton(
+                    enabled = botUrl.isNotBlank() && !busy,
+                    onClick = { uriHandler.openUri(botUrl) }
+                ) { Text("بازکردن ربات تلگرام", color = Lime) }
                 OutlinedTextField(
                     value = displayName,
                     onValueChange = { displayName = it.take(24); error = null },
                     singleLine = true,
-                    label = { Text("نام نمایشی") },
+                    label = { Text("نام نمایشی (اختیاری)") },
                     placeholder = { Text("مثلاً Player") }
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it.filter(Char::isDigit).take(8); error = null },
+                    singleLine = true,
+                    label = { Text("کد ۸ رقمی") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
                 if (error != null) {
                     Spacer(Modifier.height(8.dp))
@@ -87,22 +127,22 @@ private fun GuestLoginDialog(onDismiss: () -> Unit, onLoggedIn: (String) -> Unit
         },
         confirmButton = {
             TextButton(
-                enabled = !busy,
+                enabled = !busy && code.length == 8,
                 onClick = {
                     busy = true
                     error = null
                     scope.launch {
                         try {
-                            val session = PlayHubApi.createGuest(context, displayName)
+                            val session = PlayHubApi.verifyTelegramCode(context, code, displayName)
                             onLoggedIn(session.user.displayName)
                         } catch (e: Exception) {
-                            error = e.message ?: "اتصال به سرور انجام نشد."
+                            error = e.message ?: "کد ورود تأیید نشد."
                         } finally {
                             busy = false
                         }
                     }
                 }
-            ) { Text(if (busy) "در حال اتصال..." else "اتصال امن", color = Lime) }
+            ) { Text(if (busy) "در حال بررسی..." else "ورود با کد", color = Lime) }
         },
         dismissButton = {
             TextButton(enabled = !busy, onClick = onDismiss) { Text("انصراف", color = Muted) }
@@ -112,21 +152,26 @@ private fun GuestLoginDialog(onDismiss: () -> Unit, onLoggedIn: (String) -> Unit
 '''
 activity.write_text(text, encoding="utf-8")
 
-# Add the networking classes into the extracted Android package.
 package_dir = root / "app/src/main/java/com/playhub/games"
 (package_dir / "PlayHubApi.kt").write_text(network_source.read_text(encoding="utf-8"), encoding="utf-8")
 (package_dir / "SecureTokenStore.kt").write_text(token_source.read_text(encoding="utf-8"), encoding="utf-8")
 
 g = gradle.read_text(encoding="utf-8")
-anchor = '    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")\n'
+anchor = '    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")\\n'
 if anchor not in g:
     raise SystemExit("Gradle dependency anchor not found.")
-g = g.replace(anchor, anchor + '    implementation("com.squareup.okhttp3:okhttp:4.12.0")\n    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")\n')
+g = g.replace(anchor, anchor + '    implementation("com.squareup.okhttp3:okhttp:4.12.0")\\n    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")\\n')
 gradle.write_text(g, encoding="utf-8")
 
 m = manifest.read_text(encoding="utf-8")
-m = m.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android">', '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <uses-permission android:name="android.permission.INTERNET" />')
-m = m.replace('android:allowBackup="true"', 'android:allowBackup="false"\n        android:usesCleartextTraffic="false"')
+m = m.replace(
+    '<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
+    '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\\n    <uses-permission android:name="android.permission.INTERNET" />'
+)
+m = m.replace(
+    'android:allowBackup="true"',
+    'android:allowBackup="false"\\n        android:usesCleartextTraffic="false"'
+)
 manifest.write_text(m, encoding="utf-8")
 
-print("Networking patch applied to extracted Android source.")
+print("Telegram login and secure networking patch applied.")
