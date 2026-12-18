@@ -46,6 +46,14 @@ assert.equal(setup.body.ok, true);
 assert.ok(setup.body.bot?.username);
 console.log("PASS production Telegram webhook points to the main Worker");
 
+const invalidPhoneRequest = await request("/api/v1/auth/telegram/request", {
+  method: "POST",
+  body: JSON.stringify({ phone: "12345" }),
+});
+assert.equal(invalidPhoneRequest.status, 400, "invalid phone must be rejected");
+assert.equal(invalidPhoneRequest.body.error, "invalid_iran_mobile");
+console.log("PASS phone-first route rejects malformed phone");
+
 const invalidVerify = await request("/api/v1/auth/telegram/verify", {
   method: "POST",
   body: JSON.stringify({ code: "1234" }),
