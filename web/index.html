@@ -25,12 +25,14 @@
       </section>
 
       <section class="panel account-panel">
-        <div class="section-heading"><div><span class="eyebrow">حساب کاربری آزمایشی</span><h2>ورود به PlayHub</h2></div><span class="tag">نسخه آزمایشی</span></div>
+        <div class="section-heading"><div><span class="eyebrow">حساب کاربری</span><h2>ورود به PlayHub</h2></div><span class="tag">ورود تلگرام</span></div>
         <div class="account-row">
-          <label class="field grow"><span>نام نمایشی</span><input id="displayName" maxlength="24" placeholder="مثلاً بازیکن ۱۲۳"></label>
-          <button id="loginBtn" class="button primary">ورود مهمان</button>
+          <label class="field grow"><span>نام نمایشی (اختیاری)</span><input id="displayName" maxlength="24" placeholder="مثلاً بازیکن ۱۲۳"></label>
+          <label class="field grow"><span>کد ۸ رقمی تلگرام</span><input id="loginCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="کد دریافتی از ربات"></label>
+          <button id="loginBtn" class="button primary">ورود با کد</button>
+          <a id="telegramBotLink" class="button secondary button-link" href="#" target="_blank" rel="noopener" aria-disabled="true">بازکردن ربات تلگرام</a>
         </div>
-        <p id="accountStatus" class="hint">برای آزمایش لابی آنلاین، فعلاً با حساب مهمان وارد شو. ورود تلگرام و پیامک هنوز در حال توسعه است.</p>
+        <p id="accountStatus" class="hint">ابتدا ربات PlayHub را باز کن، شماره تلفن خودت را از طریق دکمه تلگرام به اشتراک بگذار و کدی را که ربات می‌فرستد اینجا وارد کن. پیامک لازم نیست.</p>
       </section>
 
       <section class="game-grid">
