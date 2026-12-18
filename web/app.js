@@ -45,6 +45,9 @@
   function setAccount(user) {
     currentUser = user;
     $("accountStatus").textContent = "وارد شدی: " + (user.displayName || "کاربر PlayHub");
+    document.querySelector(".account-panel")?.classList.add("hidden");
+    $("profileMenuBtn").classList.remove("hidden");
+    refreshSocial();
     $("loginBtn").textContent = "ورود انجام شد";
     $("loginBtn").disabled = true;
     $("requestCodeBtn").disabled = true;
@@ -62,6 +65,7 @@
       $("profileDisplayName").value = data.user.displayName || "";
       $("profileUsername").value = data.user.username || "";
       $("profileBio").value = data.user.bio || "";
+      updateProfileSummary(data.user);
       $("profileStatus").textContent = data.user.username
         ? "نام کاربری فعلی: @" + data.user.username
         : "هنوز نام کاربری انتخاب نکرده‌ای. یک نام یکتا انتخاب کن.";
@@ -87,6 +91,7 @@
       $("profileBio").value = data.user.bio || "";
       $("profileStatus").textContent = "پروفایل ذخیره شد. نام کاربری: @" + (data.user.username || "انتخاب نشده");
       $("accountStatus").textContent = "وارد شدی: " + data.user.displayName;
+      updateProfileSummary(data.user);
       toast("پروفایل با موفقیت ذخیره شد");
     } catch (e) {
       $("profileStatus").textContent = e.message;
@@ -95,6 +100,159 @@
       button.disabled = false;
     }
   }
+
+  let activeFriend = null;
+  function updateProfileSummary(user) {
+    const name = user.displayName || "بازیکن PlayHub";
+    const username = user.username ? "@" + user.username : "نام کاربری انتخاب نشده";
+    const bio = user.bio || "هنوز بیوگرافی ثبت نشده است.";
+    $("headerDisplayName").textContent = name;
+    $("headerUsername").textContent = username;
+    $("profileAvatar").textContent = (name.trim()[0] || "P").toUpperCase();
+    $("drawerAvatar").textContent = (name.trim()[0] || "P").toUpperCase();
+    $("drawerDisplayName").textContent = name;
+    $("drawerUsername").textContent = username;
+    $("drawerBio").textContent = bio;
+  }
+  function openProfileDrawer() {
+    if (!token) return toast("ابتدا با تلگرام وارد شو");
+    $("profileDrawer").classList.remove("hidden");
+    $("profileDrawer").setAttribute("aria-hidden", "false");
+    document.body.classList.add("drawer-open");
+    refreshSocial();
+  }
+  function closeProfileDrawer() {
+    $("profileDrawer").classList.add("hidden");
+    $("profileDrawer").setAttribute("aria-hidden", "true");
+    document.body.classList.remove("drawer-open");
+  }
+  function socialNode(tag, className, value) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (value !== undefined) el.textContent = value;
+    return el;
+  }
+  async function refreshSocial() {
+    if (!token) return;
+    try {
+      const data = await api("/api/v1/friends");
+      const friends = $("friendsList"), incoming = $("incomingRequests");
+      friends.replaceChildren(); incoming.replaceChildren();
+      $("friendsCount").textContent = (data.friends || []).length + " دوست";
+      if (!data.friends?.length) friends.append(socialNode("div","empty","هنوز دوستی اضافه نکرده‌ای."));
+      (data.friends || []).forEach(person => {
+        const row=socialNode("div","social-person");
+        row.append(socialNode("div","person-avatar",(person.display_name || "P")[0]));
+        const info=socialNode("div","person-info");
+        info.append(socialNode("strong","",person.display_name || "بازیکن PlayHub"));
+        info.append(socialNode("small","",person.username ? "@"+person.username : "بدون نام کاربری"));
+        const actions=socialNode("div","person-actions");
+        const profile=socialNode("button","button ghost","پروفایل");
+        profile.addEventListener("click",()=>showPublicProfile(person.username));
+        const message=socialNode("button","button secondary","پیام");
+        message.addEventListener("click",()=>openChat(person));
+        const remove=socialNode("button","button ghost","حذف");
+        remove.addEventListener("click",()=>removeFriend(person.id));
+        actions.append(profile,message,remove);row.append(info,actions);friends.append(row);
+      });
+      if (!data.incoming?.length) incoming.append(socialNode("div","empty","درخواست دریافتی وجود ندارد."));
+      (data.incoming || []).forEach(request=>{
+        const row=socialNode("div","social-person");
+        row.append(socialNode("div","person-avatar",(request.display_name || "P")[0]));
+        const info=socialNode("div","person-info");
+        info.append(socialNode("strong","",request.display_name || "بازیکن PlayHub"));
+        info.append(socialNode("small","",request.username ? "@"+request.username : ""));
+        const actions=socialNode("div","person-actions");
+        const accept=socialNode("button","button secondary","تأیید");
+        accept.addEventListener("click",()=>respondFriendRequest(request.id,"accept"));
+        const reject=socialNode("button","button ghost","رد");
+        reject.addEventListener("click",()=>respondFriendRequest(request.id,"reject"));
+        actions.append(accept,reject);row.append(info,actions);incoming.append(row);
+      });
+      (data.outgoing || []).forEach(request=>{
+        const row=socialNode("div","social-person");
+        row.append(socialNode("div","person-avatar",(request.display_name || "P")[0]));
+        const info=socialNode("div","person-info");
+        info.append(socialNode("strong","","در انتظار پاسخ"));
+        info.append(socialNode("small","",request.username ? "@"+request.username : ""));
+        row.append(info);friends.append(row);
+      });
+    } catch(e) {
+      $("friendsStatus").textContent = e.message || "دریافت فهرست دوستان ناموفق بود.";
+    }
+  }
+  async function addFriend() {
+    const username=$("friendUsernameInput").value.trim().replace(/^@/,"");
+    if(!username) return toast("نام کاربری دوستت را وارد کن");
+    $("sendFriendRequestBtn").disabled=true;
+    try {
+      await api("/api/v1/friends/requests",{method:"POST",body:JSON.stringify({username})});
+      $("friendUsernameInput").value="";
+      $("friendsStatus").textContent="درخواست دوستی ارسال شد.";
+      toast("درخواست دوستی ارسال شد");
+      refreshSocial();
+    } catch(e) { $("friendsStatus").textContent=e.message; toast(e.message); }
+    finally { $("sendFriendRequestBtn").disabled=false; }
+  }
+  async function respondFriendRequest(id,action) {
+    try {
+      await api("/api/v1/friends/requests/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({action})});
+      toast(action==="accept"?"درخواست پذیرفته شد":"درخواست رد شد");
+      refreshSocial();
+    } catch(e) { toast(e.message); }
+  }
+  async function removeFriend(id) {
+    if(!confirm("این کاربر از فهرست دوستانت حذف شود؟")) return;
+    try { await api("/api/v1/friends/"+encodeURIComponent(id),{method:"DELETE"}); toast("دوست حذف شد"); if(activeFriend?.id===id) closeChat(); refreshSocial(); }
+    catch(e) { toast(e.message); }
+  }
+  async function showPublicProfile(username) {
+    if(!username) return toast("این کاربر هنوز نام کاربری ندارد");
+    try {
+      const data=await api("/api/v1/profiles/"+encodeURIComponent(username));
+      const p=data.profile;
+      alert((p.displayName||"بازیکن PlayHub")+"\n@"+p.username+"\n\n"+(p.bio||"بدون بیوگرافی"));
+    } catch(e) { toast(e.message); }
+  }
+  async function openChat(person) {
+    activeFriend=person;
+    $("chatWithLabel").textContent=person.display_name || person.username || "گفتگو";
+    $("messageInput").disabled=false;$("sendMessageBtn").disabled=false;
+    await refreshMessages();
+  }
+  function closeChat() {
+    activeFriend=null;
+    $("chatWithLabel").textContent="یک دوست را انتخاب کن";
+    $("messageInput").disabled=true;$("sendMessageBtn").disabled=true;
+    $("messageList").replaceChildren(socialNode("div","empty","برای شروع گفتگو، یکی از دوستانت را انتخاب کن."));
+  }
+  async function refreshMessages() {
+    if(!activeFriend) return;
+    try {
+      const data=await api("/api/v1/messages/"+encodeURIComponent(activeFriend.id));
+      const list=$("messageList");list.replaceChildren();
+      if(!data.messages?.length) list.append(socialNode("div","empty","هنوز پیامی ردوبدل نشده است."));
+      (data.messages||[]).forEach(message=>{
+        const bubble=socialNode("div","message-bubble"+(message.sender_user_id===currentUser?.id?" mine":""),message.body);
+        const time=new Date(message.created_at).toLocaleString("fa-IR",{hour:"2-digit",minute:"2-digit",month:"2-digit",day:"2-digit"});
+        bubble.append(socialNode("small","",time));list.append(bubble);
+      });
+      list.scrollTop=list.scrollHeight;
+    } catch(e) { $("messageList").textContent=e.message; }
+  }
+  async function sendMessage(event) {
+    event.preventDefault();
+    const body=$("messageInput").value.trim();
+    if(!activeFriend || !body) return;
+    $("sendMessageBtn").disabled=true;
+    try {
+      await api("/api/v1/messages/"+encodeURIComponent(activeFriend.id),{method:"POST",body:JSON.stringify({body})});
+      $("messageInput").value="";
+      await refreshMessages();
+    } catch(e) { toast(e.message); }
+    finally { $("sendMessageBtn").disabled=false; }
+  }
+
   function normalizePhoneDigits(value) {
     return String(value)
       .replace(/[۰-۹]/g, digit => String(digit.charCodeAt(0) - 1776))
@@ -325,6 +483,11 @@
   }
 
   $("requestCodeBtn").addEventListener("click", requestTelegramCode);
+  $("profileMenuBtn").addEventListener("click", openProfileDrawer);
+  $("closeProfileDrawer").addEventListener("click", closeProfileDrawer);
+  $("profileDrawer").addEventListener("click", (event)=>{if(event.target===$("profileDrawer"))closeProfileDrawer()});
+  $("sendFriendRequestBtn").addEventListener("click", addFriend);
+  $("messageForm").addEventListener("submit", sendMessage);
   $("loginBtn").addEventListener("click", login);
   $("saveProfileBtn").addEventListener("click", saveProfile);
   $("refreshBtn").addEventListener("click", refreshRooms);
