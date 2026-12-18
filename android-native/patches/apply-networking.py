@@ -9,17 +9,17 @@ token_source = Path("android-native/SecureTokenStore.kt")
 
 text = activity.read_text(encoding="utf-8")
 text = text.replace(
-    "import android.os.Bundle\\n",
-    "import android.os.Bundle\\n"
-    "import androidx.compose.ui.platform.LocalContext\\n"
-    "import androidx.compose.ui.platform.LocalUriHandler\\n"
-    "import androidx.compose.foundation.text.KeyboardOptions\\n"
-    "import androidx.compose.ui.text.input.KeyboardType\\n"
-    "import kotlinx.coroutines.launch\\n"
+    "import android.os.Bundle\n",
+    "import android.os.Bundle\n"
+    "import androidx.compose.ui.platform.LocalContext\n"
+    "import androidx.compose.ui.platform.LocalUriHandler\n"
+    "import androidx.compose.foundation.text.KeyboardOptions\n"
+    "import androidx.compose.ui.text.input.KeyboardType\n"
+    "import kotlinx.coroutines.launch\n"
 )
 
 text = text.replace(
-    "    var showLogin by remember { mutableStateOf(false) }\\n",
+    "    var showLogin by remember { mutableStateOf(false) }\n",
     """    var showLogin by remember { mutableStateOf(false) }
     val appContext = LocalContext.current
     var currentUser by remember { mutableStateOf<String?>(null) }
@@ -157,20 +157,20 @@ package_dir = root / "app/src/main/java/com/playhub/games"
 (package_dir / "SecureTokenStore.kt").write_text(token_source.read_text(encoding="utf-8"), encoding="utf-8")
 
 g = gradle.read_text(encoding="utf-8")
-anchor = '    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")\\n'
+anchor = '    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")\n'
 if anchor not in g:
     raise SystemExit("Gradle dependency anchor not found.")
-g = g.replace(anchor, anchor + '    implementation("com.squareup.okhttp3:okhttp:4.12.0")\\n    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")\\n')
+g = g.replace(anchor, anchor + '    implementation("com.squareup.okhttp3:okhttp:4.12.0")\n    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")\n')
 gradle.write_text(g, encoding="utf-8")
 
 m = manifest.read_text(encoding="utf-8")
 m = m.replace(
     '<manifest xmlns:android="http://schemas.android.com/apk/res/android">',
-    '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\\n    <uses-permission android:name="android.permission.INTERNET" />'
+    '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <uses-permission android:name="android.permission.INTERNET" />'
 )
 m = m.replace(
     'android:allowBackup="true"',
-    'android:allowBackup="false"\\n        android:usesCleartextTraffic="false"'
+    'android:allowBackup="false"\n        android:usesCleartextTraffic="false"'
 )
 manifest.write_text(m, encoding="utf-8")
 
