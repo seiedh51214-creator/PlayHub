@@ -87,7 +87,7 @@
     if (!token) return toast("ابتدا وارد حساب مهمان شو");
     try {
       const data = await api("/api/v1/rooms/" + encodeURIComponent(id) + "/join", { method: "POST", body: "{}" });
-      await connectRoom(data.room.id, data.room.gameType || data.room.game_type, true);
+      await connectRoom(data.room.id, data.room.gameType || data.room.game_type, false);
     } catch (e) { toast(e.message); }
   }
   async function connectRoom(id, gameType, shouldJoin) {
