@@ -29,6 +29,23 @@ assert.equal(info.status, 200, "Telegram bot info must be available");
 assert.match(info.body.botUrl, /^https:\/\/t\.me\//);
 console.log("PASS production Telegram bot token + getMe");
 
+// Re-register the same production webhook URL using the existing bot and secret.
+// This does not move the bot to staging or discard queued updates.
+const guest = await request("/api/v1/auth/guest", {
+  method: "POST",
+  body: JSON.stringify({ displayName: "PlayHub deployment check" }),
+});
+assert.equal(guest.status, 201, "temporary guest session must be created");
+const setup = await request("/api/v1/telegram/setup", {
+  method: "POST",
+  headers: { authorization: "Bearer " + guest.body.accessToken },
+  body: "{}",
+});
+assert.equal(setup.status, 200, "production Telegram webhook setup must succeed");
+assert.equal(setup.body.ok, true);
+assert.ok(setup.body.bot?.username);
+console.log("PASS production Telegram webhook points to the main Worker");
+
 const invalidVerify = await request("/api/v1/auth/telegram/verify", {
   method: "POST",
   body: JSON.stringify({ code: "1234" }),
