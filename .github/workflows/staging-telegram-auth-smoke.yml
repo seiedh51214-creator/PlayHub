@@ -1,0 +1,27 @@
+name: PlayHub Telegram Auth Staging Smoke
+
+on:
+  push:
+    branches: [feature/telegram-code-login]
+    paths:
+      - "scripts/staging-telegram-auth-smoke.mjs"
+      - ".github/workflows/staging-telegram-auth-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  staging-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify Telegram auth staging routes
+        env:
+          STAGING_API_URL: https://playhub-api-staging.seiedh51214.workers.dev
+        run: node scripts/staging-telegram-auth-smoke.mjs
