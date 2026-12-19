@@ -872,10 +872,55 @@ private fun RoomScreen(
             Text(roomId, color = TextMain, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
         if (gameState == null) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CircularProgressIndicator(color = Violet)
-                    Text("در انتظار آماده‌شدن بازی و اتصال بازیکنان...", color = TextMuted, fontSize = 11.sp)
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                GameArtwork(gameType, Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(22.dp)))
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(18.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        CircularProgressIndicator(color = Violet, strokeWidth = 3.dp, modifier = Modifier.size(30.dp))
+                        Text(
+                            if (status.contains("در انتظار بازیکن")) "اتاق آماده است؛ منتظر حریف هستیم"
+                            else "در حال آماده‌سازی میز بازی",
+                            color = TextMain, fontWeight = FontWeight.Black, fontSize = 16.sp
+                        )
+                        Text(
+                            status,
+                            color = Teal, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Text(
+                            if (gameType == "uno")
+                                "به‌محض ورود بازیکن دوم، کارت‌ها و نوبت‌ها به‌صورت زنده نمایش داده می‌شوند."
+                            else
+                                "به‌محض ورود حریف، صفحه شطرنج و تمام مهره‌ها به‌صورت زنده بارگذاری می‌شوند.",
+                            color = TextMuted, fontSize = 10.sp, lineHeight = 17.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+                Surface(
+                    color = Color(0xFF1B2940),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Groups, null, tint = Teal, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(9.dp))
+                        Text(
+                            "اتاق عمومی یا خصوصی برای شروع به دو بازیکن نیاز دارد. برای شروع فوری، از گزینه «بازی با ربات» در صفحه بازی‌ها استفاده کن.",
+                            color = TextMuted, fontSize = 10.sp, lineHeight = 16.sp
+                        )
+                    }
                 }
             }
         } else {
