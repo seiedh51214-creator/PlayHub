@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
 
 data class PlayHubUser(val id: String, val displayName: String, val provider: String = "guest")
 data class PlayHubSession(val user: PlayHubUser, val expiresInSeconds: Long)
+data class PlayHubBot(val id: String, val displayName: String, val accessToken: String)
 
 class PlayHubApiException(val statusCode: Int, message: String) : IOException(message)
 
@@ -99,6 +100,34 @@ object PlayHubApi {
         )
     }
 
+    suspend fun addBot(context: Context, roomId: String, count: Int = 1): List<PlayHubBot> {
+        require(roomId.matches(Regex("[a-fA-F0-9-]{36}"))) { "شناسه اتاق معتبر نیست." }
+        val result = execute(context, "$API_PREFIX/rooms/$roomId/bot", "POST", JSONObject().put("count", count), true)
+        val bots = result.optJSONArray("bots") ?: throw IOException("سرور رباتی برنگرداند.")
+        return (0 until bots.length()).mapNotNull { i ->
+            val item = bots.optJSONObject(i) ?: return@mapNotNull null
+            val id = item.optString("id")
+            val token = item.optString("accessToken")
+            if (id.isBlank() || token.length < 32) null else PlayHubBot(id, item.optString("displayName", "ربات PlayHub"), token)
+        }
+    }
+
+    suspend fun connectBotToRoom(context: Context, roomId: String, botToken: String, listener: WebSocketListener): WebSocket {
+        require(botToken.length >= 32) { "توکن ربات معتبر نیست." }
+        val result = execute(context, "$API_PREFIX/rooms/$roomId/ticket", "POST", JSONObject(), true, botToken)
+        return openSocket(result.getString("websocketUrl"), listener)
+    }
+
+    private fun openSocket(socketUrl: String, listener: WebSocketListener): WebSocket {
+        val parsed = try { java.net.URI(socketUrl) }
+            catch (_: Exception) { throw IOException("آدرس WebSocket دریافتی معتبر نیست.") }
+        require(parsed.scheme == "wss" && parsed.host == "playhub-api.seiedh51214.workers.dev") {
+            "سرور آدرس WebSocket خارج از دامنه امن PlayHub برگرداند."
+        }
+        val httpsUrl = socketUrl.replaceFirst("wss://", "https://")
+        return client.newWebSocket(Request.Builder().url(httpsUrl).build(), listener)
+    }
+
     suspend fun createRoom(
         context: Context,
         gameType: String,
@@ -127,16 +156,7 @@ object PlayHubApi {
     ): WebSocket {
         require(roomId.matches(Regex("[a-fA-F0-9-]{36}"))) { "شناسه اتاق معتبر نیست." }
         val result = execute(context, "$API_PREFIX/rooms/$roomId/ticket", "POST", JSONObject(), true)
-        val socketUrl = result.getString("websocketUrl")
-        val parsed = try { java.net.URI(socketUrl) }
-            catch (_: Exception) { throw IOException("آدرس WebSocket دریافتی معتبر نیست.") }
-        require(parsed.scheme == "wss" && parsed.host == "playhub-api.seiedh51214.workers.dev") {
-            "سرور آدرس WebSocket خارج از دامنه امن PlayHub برگرداند."
-        }
-        // OkHttp's WebSocket API accepts HTTPS URLs and upgrades them to WSS internally.
-        val httpsUrl = socketUrl.replaceFirst("wss://", "https://")
-        val request = Request.Builder().url(httpsUrl).build()
-        return client.newWebSocket(request, listener)
+        return openSocket(result.getString("websocketUrl"), listener)
     }
 
     fun clearSession(context: Context) {
@@ -148,13 +168,14 @@ object PlayHubApi {
         path: String,
         method: String,
         payload: JSONObject?,
-        authenticated: Boolean
+        authenticated: Boolean,
+        authToken: String? = null
     ): JSONObject = withContext(Dispatchers.IO) {
         val builder = Request.Builder()
             .url(BASE_URL + path)
             .header("Accept", "application/json")
         if (authenticated) {
-            val token = SecureTokenStore.read(context.applicationContext)
+            val token = authToken ?: SecureTokenStore.read(context.applicationContext)
                 ?: throw IOException("نشست فعالی وجود ندارد؛ دوباره وارد شو.")
             builder.header("Authorization", "Bearer $token")
         }
