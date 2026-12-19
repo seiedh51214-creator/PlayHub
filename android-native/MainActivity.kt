@@ -575,7 +575,7 @@ private fun HomeScreen(
 private fun GamesScreen(games: List<GameInfo>, isBusy: Boolean, onGame: (String) -> Unit, onPrivate: (String) -> Unit, onBot: (String) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         SectionTitle("کتابخانه بازی", "فهرست بازی‌های فعال PlayHub")
-        games.forEach { game -> GameCard(game, isBusy, { onGame(game.type) }, { onPrivate(game.type) }) }
+        games.forEach { game -> GameCard(game, isBusy, { onGame(game.type) }, { onPrivate(game.type) }, { onBot(game.type) }) }
         Text("بازی‌های جدید پس از اتصال موتور بازی و سرور به این فهرست اضافه می‌شوند.", color = TextMuted, fontSize = 10.sp)
     }
 }
