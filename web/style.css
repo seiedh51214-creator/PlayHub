@@ -183,3 +183,25 @@
  .hero-photo-main{width:90px;height:120px}
  .hero-photo-side{width:58px;height:88px;margin-top:30px}
 }
+
+
+/* PlayHub game-table polish */
+.uno-playing-card,.uno-card{position:relative;isolation:isolate;overflow:hidden;border-radius:16px;box-shadow:0 12px 24px #0006,inset 0 1px 0 #ffffff66}
+.uno-playing-card::before,.uno-card::before{content:"";position:absolute;inset:7px;border:1px solid #ffffffa8;border-radius:48% / 34%;pointer-events:none;z-index:0}
+.uno-playing-card::after,.uno-card::after{content:"";position:absolute;width:135%;height:34%;left:-18%;top:33%;transform:rotate(-35deg);background:#ffffff20;border-top:1px solid #ffffff42;border-bottom:1px solid #ffffff42;pointer-events:none;z-index:0}
+.uno-playing-card>* ,.uno-card>*{position:relative;z-index:1}
+.uno-playing-card.red,.uno-card.red{background:radial-gradient(circle at 30% 20%,#ff9b9b,#ed596d 50%,#a82f4b)}
+.uno-playing-card.yellow,.uno-card.yellow{background:radial-gradient(circle at 30% 20%,#fff0a5,#ffce5b 52%,#b77a1c)}
+.uno-playing-card.green,.uno-card.green{background:radial-gradient(circle at 30% 20%,#9af0c6,#2fba88 52%,#116b5a)}
+.uno-playing-card.blue,.uno-card.blue{background:radial-gradient(circle at 30% 20%,#a9d8ff,#4e83e8 52%,#273c91)}
+.uno-playing-card.back,.uno-card.back{background:radial-gradient(circle at 50% 35%,#8876ff,#30245f 72%);box-shadow:0 14px 28px #0008,inset 0 0 0 3px #d5ccff}
+.chess-piece{display:inline-flex;align-items:center;justify-content:center;line-height:1;text-shadow:0 2px 3px #0007,0 5px 8px #0006;filter:drop-shadow(0 2px 2px #0008);font-family:"Noto Sans Symbols 2","DejaVu Sans",serif}
+.white-piece{color:#fff;text-shadow:0 1px 0 #6c7484,0 3px 4px #0009}
+.black-piece{color:#182033;text-shadow:0 1px 0 #dce5f4,0 3px 5px #0009}
+.chess-square{position:relative;transition:filter .12s,transform .12s}
+.chess-square:hover{filter:brightness(1.12)}
+.chess-square.selected{box-shadow:inset 0 0 0 3px #a99cff}
+.chess-square.target::after{content:"";position:absolute;width:23%;height:23%;border-radius:50%;background:#32b99a99;pointer-events:none}
+.room-chat{border:1px solid #ffffff14;border-radius:18px;padding:14px;background:linear-gradient(145deg,#17233a,#111a2b)}
+.room-chat-messages{border-radius:13px;background:#080f1c99;padding:10px;max-height:230px;overflow:auto}
+@media(max-width:680px){.uno-playing-card{min-width:68px}.room-chat{padding:10px}}
