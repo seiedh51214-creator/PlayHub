@@ -605,7 +605,7 @@
     $("accountStatus").textContent = "ارتباط موقتاً برقرار نشد؛ نشستت حفظ شده است. صفحه را دوباره بارگذاری کن.";
   }
   (async () => { await checkServer(); await restoreSession(); })();
-})();
+
 
 // Keep public room discovery fresh without requiring a manual page refresh.
 setInterval(() => {
@@ -614,3 +614,5 @@ setInterval(() => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && token) refreshRooms();
 });
+
+})();
