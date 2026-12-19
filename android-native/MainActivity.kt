@@ -1,6 +1,14 @@
 package com.playhub.games
 
 import android.os.Bundle
+import android.net.Uri
+import android.graphics.BitmapFactory
+import java.io.File
+import java.io.FileOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
@@ -400,6 +408,7 @@ private fun PlayHubApp() {
                     currentUser,
                     { showLogin = true },
                     { showProfile = true },
+                    { updated -> currentUser = updated },
                     {
                         socket?.close(1000, "logout")
                         socket = null
@@ -736,27 +745,83 @@ private fun EmptyState(message: String) {
 }
 
 @Composable
-private fun ProfileScreen(user: PlayHubUser?, onLogin: () -> Unit, onSocial: () -> Unit, onLogout: () -> Unit) {
+private fun ProfileScreen(
+    user: PlayHubUser?,
+    onLogin: () -> Unit,
+    onSocial: () -> Unit,
+    onSaved: (PlayHubUser) -> Unit,
+    onLogout: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var displayName by remember(user) { mutableStateOf(user?.displayName.orEmpty()) }
+    var username by remember(user) { mutableStateOf(user?.username.orEmpty()) }
+    var bio by remember(user) { mutableStateOf(user?.bio.orEmpty()) }
+    var avatarPath by remember { mutableStateOf(File(context.filesDir, "profile-avatar.img").takeIf { it.exists() }?.absolutePath) }
+    var status by remember { mutableStateOf("اطلاعات پروفایل را ویرایش کن.") }
+    var busy by remember { mutableStateOf(false) }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            busy = true
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: throw IllegalStateException("خواندن تصویر ناموفق بود.")
+                    if (bytes.size > 2 * 1024 * 1024) throw IllegalArgumentException("حجم تصویر باید حداکثر ۲ مگابایت باشد.")
+                    val target = File(context.filesDir, "profile-avatar.img")
+                    FileOutputStream(target).use { it.write(bytes) }
+                    target.absolutePath
+                } catch (e: Exception) { "ERROR:" + (e.message ?: "ذخیره تصویر ناموفق بود.") }
+            }
+            if (result.startsWith("ERROR:")) status = result.removePrefix("ERROR:")
+            else { avatarPath = result; status = "عکس پروفایل روی همین دستگاه ذخیره شد." }
+            busy = false
+        }
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        SectionTitle("حساب PlayHub", "مدیریت پروفایل و دوستان")
-        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+        SectionTitle("پروفایل من", "حساب، تصویر و ارتباط با دوستان")
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(76.dp).clip(CircleShape).background(PanelSoft), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.AccountCircle, null, tint = Violet, modifier = Modifier.size(48.dp))
+                Box(Modifier.size(104.dp).clip(CircleShape).background(PanelSoft), contentAlignment = Alignment.Center) {
+                    if (avatarPath != null) AsyncImage(model = avatarPath, contentDescription = "تصویر پروفایل", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    else Icon(Icons.Default.AccountCircle, null, tint = Violet, modifier = Modifier.size(72.dp))
                 }
-                if (user == null) {
-                    Text("هنوز وارد حساب نشدی", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("برای ساخت اتاق و بازی آنلاین وارد حساب تلگرامت شو.", color = TextMuted, fontSize = 11.sp)
-                    Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) { Text("ورود با تلگرام") }
-                } else {
-                    Text(user.displayName, color = TextMain, fontWeight = FontWeight.Black, fontSize = 18.sp)
-                    Text("حساب متصل‌شده با تلگرام", color = Teal, fontSize = 11.sp)
-                    Button(onClick = onSocial, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Violet, contentColor = Night)) { Text("پروفایل، دوستان و پیام‌ها") }
-                    OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text("خروج از حساب") }
+                OutlinedButton(onClick = { imagePicker.launch("image/*") }, enabled = !busy) {
+                    Text("انتخاب عکس پروفایل · حداکثر ۲ مگابایت")
                 }
+                Text(if (user == null) "مهمان" else user.displayName, color = TextMain, fontWeight = FontWeight.Black, fontSize = 18.sp)
+                Text(if (user == null) "برای ذخیره اطلاعات وارد حساب شو." else "حساب متصل‌شده با تلگرام", color = Teal, fontSize = 11.sp)
             }
         }
-        Text("ارتباط امن با سرور PlayHub از طریق HTTPS و اتصال زنده WebSocket انجام می‌شود.", color = TextMuted, fontSize = 10.sp, lineHeight = 17.sp)
+        if (user == null) {
+            Button(onClick = onLogin, modifier = Modifier.fillMaxWidth()) { Text("ورود با تلگرام") }
+        } else {
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("اطلاعات عمومی", color = Violet, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(displayName, { displayName = it.take(24) }, label = { Text("نام نمایشی") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(username, { username = it.take(20) }, label = { Text("نام کاربری یکتا") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(bio, { bio = it.take(160) }, label = { Text("بیوگرافی") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+                    Button(onClick = {
+                        scope.launch {
+                            busy = true
+                            try {
+                                onSaved(PlayHubApi.updateProfile(context, displayName, username, bio))
+                                status = "پروفایل با موفقیت در سرور ذخیره شد."
+                            } catch (e: Exception) { status = e.message ?: "ذخیره پروفایل ناموفق بود." }
+                            finally { busy = false }
+                        }
+                    }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "در حال ذخیره..." else "ذخیره تغییرات") }
+                    Text(status, color = TextMuted, fontSize = 10.sp, lineHeight = 16.sp)
+                }
+            }
+            Button(onClick = onSocial, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = PanelSoft)) {
+                Text("مدیریت دوستان و پیام‌ها")
+            }
+            OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text("خروج از حساب") }
+        }
+        Text("عکس فعلاً به‌صورت محلی روی این دستگاه ذخیره می‌شود؛ برای نمایش یکسان در سایت و گوشی‌های دیگر، اتصال ذخیره‌سازی ابری R2 و API تصویر هنوز باید اضافه شود.", color = TextMuted, fontSize = 10.sp, lineHeight = 17.sp)
     }
 }
 
