@@ -606,3 +606,11 @@
   }
   (async () => { await checkServer(); await restoreSession(); })();
 })();
+
+// Keep public room discovery fresh without requiring a manual page refresh.
+setInterval(() => {
+  if (token && document.visibilityState === "visible") refreshRooms();
+}, 5000);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && token) refreshRooms();
+});
