@@ -528,7 +528,8 @@
         if (activeRoom !== roomId || botSocket.readyState !== WebSocket.OPEN) return;
         try {
           if (socket && socket.readyState < WebSocket.CLOSING) socket.close(1000, "resync_after_bot_join");
-          await connectRoom(roomId, labels[document.querySelector("#liveTitle")?.dataset?.game] ? document.querySelector("#liveTitle").dataset.game : (readMyGames().find(x => x.id === roomId)?.gameType || "chess"));
+          const savedGame = readMyGames().find(x => x.id === roomId);
+          await connectRoom(roomId, savedGame?.gameType || "chess");
           log("وضعیت بازی پس از اتصال ربات دوباره همگام شد");
         } catch (e) {
           log("همگام‌سازی دوباره ناموفق بود: " + e.message);
