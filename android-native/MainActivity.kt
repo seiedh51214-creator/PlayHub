@@ -212,16 +212,6 @@ private fun PlayHubApp() {
                             scope.launch { connectRoom(id, gameType, false, preserveBots = true) }
                         }
                     }, 1400)
-                    /* old scope retry removed */
-                    if (false) scope.launch {
-                        delay(1400)
-                        val waitingForOpponent = roomStatus.startsWith("در انتظار بازیکن (1/")
-                        if (activeRoomId == id && page == AppPage.ROOM && gameState == null &&
-                            !waitingForOpponent && !roomRecoveryAttempted) {
-                            roomRecoveryAttempted = true
-                            connectRoom(id, gameType, false, preserveBots = true)
-                        }
-                    }
                 }
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     val data = try { JSONObject(text) } catch (_: Exception) { return }
@@ -314,13 +304,6 @@ private fun PlayHubApp() {
                                     scope.launch { connectRoom(id, gameType, false, preserveBots = true) }
                                 }
                             }, 900)
-                            /* old bot retry removed */
-                            if (false) scope.launch {
-                                delay(900)
-                                if (activeRoomId == id && page == AppPage.ROOM) {
-                                    connectRoom(id, gameType, false, preserveBots = true)
-                                }
-                            }
                         }
                         override fun onMessage(webSocket: WebSocket, text: String) {
                             val data = try { JSONObject(text) } catch (_: Exception) { return }
