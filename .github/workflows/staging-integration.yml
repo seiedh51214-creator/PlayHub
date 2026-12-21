@@ -1,4 +1,4 @@
-name: PlayHub staging integration
+name: PlayHub room end-to-end integration
 on:
   workflow_dispatch:
   push:
@@ -16,5 +16,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Test HTTPS, D1, auth, rooms, tickets and WSS
+      - name: Test staging two-player chess and UNO over WSS
+        run: node scripts/staging-smoke.mjs
+      - name: Test production two-player chess and UNO over WSS
+        env:
+          PLAYHUB_BASE_URL: https://playhub-api.seiedh51214.workers.dev
         run: node scripts/staging-smoke.mjs
