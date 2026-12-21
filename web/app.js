@@ -2,7 +2,10 @@
   const API = "https://playhub-api.seiedh51214.workers.dev";
   const PROGRESSION_API = "https://playhub-progression.seiedh51214.workers.dev";
   const $ = (id) => document.getElementById(id);
+  const AUTH_SCHEMA_VERSION = "2026.12.21.2";
+  const savedAuthVersion = localStorage.getItem("playhub_auth_version");
   let token = localStorage.getItem("playhub_token") || "";
+  if (savedAuthVersion !== AUTH_SCHEMA_VERSION) { token = ""; localStorage.removeItem("playhub_token"); localStorage.setItem("playhub_auth_version", AUTH_SCHEMA_VERSION); }
   let socket = null;
   let botSockets = [];
   let activeRoom = null;
@@ -60,6 +63,18 @@
     loadProfile();
     refreshRooms();
     renderMyGames();
+  }
+  function logoutAccount() {
+    try { if (socket) socket.close(1000, "user_logout"); } catch (e) {}
+    botSockets.forEach(ws => { try { ws.close(1000, "user_logout"); } catch (e) {} });
+    socket = null; botSockets = []; activeRoom = null; token = ""; currentUser = null;
+    localStorage.removeItem("playhub_token");
+    document.querySelector(".account-panel")?.classList.remove("hidden");
+    $("profileMenuBtn")?.classList.add("hidden");
+    $("loginBtn").textContent = "تأیید کد و ورود"; $("loginBtn").disabled = false;
+    $("requestCodeBtn").disabled = false; $("loginPhone").disabled = false; $("loginCode").disabled = false;
+    $("accountStatus").textContent = "از حساب خارج شدی. برای ورود دوباره، کد تلگرام را دریافت کن.";
+    closeProfileDrawer(); toast("با موفقیت از حساب خارج شدی.");
   }
   async function progressionApi(path, options = {}) {
     const response = await fetch(PROGRESSION_API + path, {
@@ -650,6 +665,7 @@
   $("messageForm").addEventListener("submit", sendMessage);
   $("loginBtn").addEventListener("click", login);
   $("saveProfileBtn").addEventListener("click", saveProfile);
+  $("logoutBtn").addEventListener("click", logoutAccount);
   $("leaderboardBtn").addEventListener("click", loadLeaderboard);
   $("refreshBtn").addEventListener("click", refreshRooms);
   $("joinBtn").addEventListener("click", () => {
