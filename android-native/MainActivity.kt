@@ -726,32 +726,6 @@ private fun RoomsScreen(
     onVisibility: (String) -> Unit,
     onResume: () -> Unit
 ) {
-    if (showLeaderboard) {
-        val rows = leaderboard?.optJSONArray("leaderboard") ?: JSONArray()
-        AlertDialog(
-            onDismissRequest = { showLeaderboard = false },
-            containerColor = Panel,
-            title = { Text("جدول رتبه‌بندی PlayHub", color = TextMain, fontWeight = FontWeight.Black) },
-            text = {
-                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (rows.length() == 0) Text("هنوز رتبه‌ای ثبت نشده است.", color = TextMuted)
-                    (0 until rows.length()).forEach { i ->
-                        val row = rows.optJSONObject(i) ?: JSONObject()
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PanelSoft).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("#${row.optInt("rank")}", color = Amber, fontWeight = FontWeight.Black, modifier = Modifier.width(38.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(row.optString("displayName"), color = TextMain, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                Text("سطح ${row.optInt("level")} · ${row.optInt("wins")} برد", color = TextMuted, fontSize = 9.sp)
-                            }
-                            Text("${row.optInt("xp")} XP", color = Teal, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showLeaderboard = false }) { Text("بستن") } }
-        )
-    }
-
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             SectionTitle("اتاق‌های آنلاین", "اتاق بساز یا به بازی دوستانت بپیوند")
@@ -863,6 +837,32 @@ private fun ProfileScreen(
             else { avatarPath = result; status = "عکس پروفایل روی همین دستگاه ذخیره شد." }
             busy = false
         }
+    }
+
+    if (showLeaderboard) {
+        val rows = leaderboard?.optJSONArray("leaderboard") ?: JSONArray()
+        AlertDialog(
+            onDismissRequest = { showLeaderboard = false },
+            containerColor = Panel,
+            title = { Text("جدول رتبه‌بندی PlayHub", color = TextMain, fontWeight = FontWeight.Black) },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (rows.length() == 0) Text("هنوز رتبه‌ای ثبت نشده است.", color = TextMuted)
+                    (0 until rows.length()).forEach { i ->
+                        val row = rows.optJSONObject(i) ?: JSONObject()
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PanelSoft).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("#${row.optInt("rank")}", color = Amber, fontWeight = FontWeight.Black, modifier = Modifier.width(38.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(row.optString("displayName"), color = TextMain, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                Text("سطح ${row.optInt("level")} · ${row.optInt("wins")} برد", color = TextMuted, fontSize = 9.sp)
+                            }
+                            Text("${row.optInt("xp")} XP", color = Teal, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showLeaderboard = false }) { Text("بستن") } }
+        )
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
