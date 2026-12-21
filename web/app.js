@@ -1,5 +1,6 @@
 (() => {
   const API = "https://playhub-api.seiedh51214.workers.dev";
+  const PROGRESSION_API = "https://playhub-progression.seiedh51214.workers.dev";
   const $ = (id) => document.getElementById(id);
   let token = localStorage.getItem("playhub_token") || "";
   let socket = null;
@@ -7,6 +8,7 @@
   let activeRoom = null;
   let currentUser = null;
   let botUrl = "";
+  let claimedProgressRoom = null;
   const MY_GAMES_KEY = "playhub_active_games_v1";
   const labels = { uno: "اونو", chess: "شطرنج" };
 
@@ -59,6 +61,55 @@
     refreshRooms();
     renderMyGames();
   }
+  async function progressionApi(path, options = {}) {
+    const response = await fetch(PROGRESSION_API + path, {
+      ...options,
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, ...(options.headers || {}) }
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "دریافت اطلاعات پیشرفت ناموفق بود.");
+    return data;
+  }
+  async function loadProgression() {
+    if (!token) return;
+    try {
+      const data = await progressionApi("/api/progression");
+      const p = data.progress || {};
+      const stats = [["سطح",p.level||1],["تجربه",(p.xp||0)+" XP"],["رتبه","#"+(p.rank||"—")],["برد",p.wins||0]];
+      const summary = $("progressSummary"); summary.replaceChildren();
+      stats.forEach(([label,value]) => {
+        const item=socialNode("div","progress-stat");
+        item.append(socialNode("strong","",String(value)),socialNode("small","",label));
+        summary.append(item);
+      });
+      const bar=socialNode("div","progress-level"), fill=socialNode("span");
+      fill.style.width=(p.levelProgress||0)+"%"; bar.append(fill); summary.append(bar);
+      const names={first_game:"اولین بازی",first_win:"اولین پیروزی",ten_games:"ده بازی",five_wins:"پنج پیروزی",xp_500:"۵۰۰ تجربه"};
+      const badges=$("progressBadges"); badges.replaceChildren();
+      (p.badges||[]).forEach(b=>badges.append(socialNode("span","progress-badge","🏅 "+(names[b.badge_id]||b.badge_id))));
+      if(!(p.badges||[]).length) badges.append(socialNode("small","hint","با بازی‌های آنلاین نشان افتخار بگیر."));
+    } catch(e) { $("progressSummary").textContent=e.message; }
+  }
+  async function loadLeaderboard() {
+    const button=$("leaderboardBtn"); button.disabled=true;
+    try {
+      const data=await progressionApi("/api/leaderboard"), list=$("leaderboardList");
+      list.replaceChildren();
+      (data.leaderboard||[]).forEach(row=>{
+        const item=socialNode("div","leaderboard-row");
+        item.append(socialNode("span","leaderboard-rank","#"+row.rank));
+        const person=socialNode("div");
+        person.append(socialNode("strong","",row.displayName||"بازیکن PlayHub"));
+        person.append(socialNode("small","","سطح "+row.level+" · "+row.wins+" برد"));
+        item.append(person,socialNode("span","leaderboard-xp",row.xp+" XP")); list.append(item);
+      });
+      if(!list.childElementCount) list.append(socialNode("div","empty","هنوز رتبه‌ای ثبت نشده است."));
+      list.classList.toggle("hidden");
+      button.textContent=list.classList.contains("hidden")?"مشاهده جدول رتبه‌بندی":"بستن جدول رتبه‌بندی";
+    } catch(e) { toast(e.message); }
+    finally { button.disabled=false; }
+  }
+
   async function loadProfile() {
     try {
       const data = await api("/api/v1/me");
@@ -67,6 +118,7 @@
       $("profileUsername").value = data.user.username || "";
       $("profileBio").value = data.user.bio || "";
       updateProfileSummary(data.user);
+      loadProgression();
       $("profileStatus").textContent = data.user.username
         ? "نام کاربری فعلی: @" + data.user.username
         : "هنوز نام کاربری انتخاب نکرده‌ای. یک نام یکتا انتخاب کن.";
@@ -121,6 +173,7 @@
     $("profileDrawer").setAttribute("aria-hidden", "false");
     document.body.classList.add("drawer-open");
     refreshSocial();
+    loadProgression();
   }
   function closeProfileDrawer() {
     $("profileDrawer").classList.add("hidden");
@@ -491,6 +544,15 @@
         } else if (data.type === "game_state") {
           $("liveStatus").textContent = "بازی در حال اجرا";
           window.PlayHubGameUI?.render(data, currentUser?.id, sendGameAction);
+          if (data.winner && activeRoom && token && claimedProgressRoom !== activeRoom) {
+            claimedProgressRoom = activeRoom;
+            setTimeout(async () => {
+              try {
+                const reward = await progressionApi("/api/claim", { method:"POST", body:JSON.stringify({roomId:activeRoom}) });
+                if (reward.award?.eligible) { toast("بازی ثبت شد؛ امتیاز تجربه به‌روز شد."); loadProgression(); }
+              } catch(e) { claimedProgressRoom = null; log("ثبت امتیاز بازی: "+e.message); }
+            }, 1400);
+          }
         } else if (data.type === "error") {
           log("خطای بازی: " + data.error);
           toast("حرکت انجام نشد: " + data.error);
@@ -572,6 +634,7 @@
   $("messageForm").addEventListener("submit", sendMessage);
   $("loginBtn").addEventListener("click", login);
   $("saveProfileBtn").addEventListener("click", saveProfile);
+  $("leaderboardBtn").addEventListener("click", loadLeaderboard);
   $("refreshBtn").addEventListener("click", refreshRooms);
   $("joinBtn").addEventListener("click", () => {
     const id = $("roomId").value.trim();
