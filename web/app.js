@@ -521,11 +521,22 @@
     $("liveRoomId").textContent = id;
     $("liveStatus").textContent = "در حال اتصال";
     $("liveLog").textContent = "درخواست اتصال زنده ارسال شد...";
-    $("gameBoard").textContent = "در حال آماده‌سازی بازی...";
+    // Always paint a real game surface immediately; never leave the board blank
+    // while the ticket or the first WebSocket event is in flight.
+    const renderer = window.PlayHubGameUI;
+    if (renderer && typeof renderer.renderPreview === "function") {
+      renderer.renderPreview(gameType);
+    } else {
+      $("gameBoard").textContent = "صفحه بازی بارگذاری نشد؛ فایل رابط بازی در دسترس نیست.";
+      log("خطای رابط بازی: PlayHubGameUI یا renderPreview بارگذاری نشده است");
+    }
     const ticket = await api("/api/v1/rooms/" + encodeURIComponent(id) + "/ticket", {
       method: "POST",
       body: "{}"
     });
+    if (!ticket.websocketUrl || !ticket.websocketUrl.startsWith("wss://")) {
+      throw new Error("نشانی اتصال امن بازی از سرور دریافت نشد");
+    }
     socket = new WebSocket(ticket.websocketUrl);
     socket.addEventListener("open", () => {
       $("liveStatus").textContent = "متصل";
@@ -537,13 +548,18 @@
         if (data.type === "connected") log("به اتاق بازی متصل شدی");
         else if (data.type === "chat_message" || data.type === "reaction") addRoomChatMessage(data);
         else if (data.type === "waiting") {
-          window.PlayHubGameUI?.renderPreview(data.gameType || activeRoom?.gameType || "chess");
+          window.PlayHubGameUI?.renderPreview(data.gameType || gameType || "chess");
           log("در انتظار بازیکن دیگر (" + data.players + "/" + data.required + ")");
         } else if (data.type === "presence") {
           $("liveStatus").textContent = "بازیکنان آنلاین: " + data.online;
         } else if (data.type === "game_state") {
           $("liveStatus").textContent = "بازی در حال اجرا";
-          window.PlayHubGameUI?.render(data, currentUser?.id, sendGameAction);
+          if (typeof window.PlayHubGameUI?.render === "function") {
+            window.PlayHubGameUI.render(data, currentUser?.id, sendGameAction);
+          } else {
+            $("gameBoard").textContent = "وضعیت بازی دریافت شد، اما فایل نمایش بازی بارگذاری نشده است.";
+            log("خطای رابط بازی: تابع render پیدا نشد");
+          }
           if (data.winner && activeRoom && token && claimedProgressRoom !== activeRoom) {
             claimedProgressRoom = activeRoom;
             setTimeout(async () => {
@@ -571,7 +587,7 @@
     });
     socket.addEventListener("error", () => {
       $("liveStatus").textContent = "خطای اتصال";
-      log("خطا در ارتباط زنده");
+      log("خطا در ارتباط زنده؛ صفحه بازی برای نمایش پیش‌نمایش حفظ شد");
     });
     $("livePanel").scrollIntoView({ behavior: "smooth", block: "start" });
   }
