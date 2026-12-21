@@ -1,4 +1,4 @@
-const BASE = "https://playhub-api-staging.seiedh51214.workers.dev";
+const BASE = process.env.PLAYHUB_BASE_URL || "https://playhub-api-staging.seiedh51214.workers.dev";
 
 async function request(path, { method = "GET", token, body } = {}) {
   const headers = { accept: "application/json" };
@@ -92,7 +92,7 @@ async function testTwoPlayerGame(gameType) {
   }
 }
 
-console.log("CHECK staging HTTPS + D1 health");
+console.log("CHECK " + BASE + " HTTPS + D1 health");
 const health=await request("/health");
 assert(health.status==="ok"&&health.database==="connected","staging Worker/D1 health check failed");
 console.log("PASS staging health + D1");
