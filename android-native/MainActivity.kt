@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.delay
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -197,21 +199,17 @@ private fun PlayHubApp() {
             roomMessages = emptyList()
             selectedChessSquare = null
             lastGameSeq = -1
-            roomStatus = "در حال دریافت مجوز اتصال امن..."
+            roomStatus = "در حال اتصال به اتاق بازی..."
             previousPage = page
             page = AppPage.ROOM
 
             val listener = object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
-                    mainHandler.post { roomStatus = "متصل به سرور PlayHub" }
-                    mainHandler.postDelayed({
-                        val waitingForOpponent = roomStatus.startsWith("در انتظار بازیکن (1/")
-                        if (activeRoomId == id && page == AppPage.ROOM && gameState == null &&
-                            !waitingForOpponent && !roomRecoveryAttempted) {
-                            roomRecoveryAttempted = true
-                            scope.launch { connectRoom(id, gameType, false, preserveBots = true) }
+                    mainHandler.post {
+                        if (activeRoomId == id && socket === webSocket) {
+                            roomStatus = "اتصال زنده برقرار شد؛ منتظر وضعیت بازی..."
                         }
-                    }, 1400)
+                    }
                 }
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     val data = try { JSONObject(text) } catch (_: Exception) { return }
@@ -243,12 +241,19 @@ private fun PlayHubApp() {
                 }
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
                     mainHandler.post {
-                        roomStatus = "خطای اتصال: " + (t.message ?: "شبکه در دسترس نیست")
-                        socket = null
+                        if (socket === webSocket && activeRoomId == id) {
+                            roomStatus = "خطای اتصال: " + (t.message ?: "شبکه در دسترس نیست")
+                            socket = null
+                        }
                     }
                 }
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                    mainHandler.post { roomStatus = "اتصال بسته شد"; socket = null }
+                    mainHandler.post {
+                        if (socket === webSocket && activeRoomId == id) {
+                            roomStatus = "اتصال بسته شد"
+                            socket = null
+                        }
+                    }
                 }
             }
             socket = PlayHubApi.connectToRoom(context, id, listener)
@@ -285,25 +290,19 @@ private fun PlayHubApp() {
 
     fun createRoom(gameType: String, visibility: String, withBot: Boolean = false) {
         if (currentUser == null) { showLogin = true; return }
+        if (isBusy) return
         scope.launch {
             isBusy = true
             try {
                 val maxPlayers = if (gameType == "chess") 2 else 4
                 val id = PlayHubApi.createRoom(context, gameType, maxPlayers, visibility)
                 val bots = if (withBot) PlayHubApi.addBot(context, id, 1) else emptyList()
-                connectRoom(id, gameType, false)
                 bots.forEach { bot ->
+                    val botReady = CompletableDeferred<Unit>()
                     var lastBotSeq = -1
                     val botListener = object : WebSocketListener() {
                         override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
-                            // The bot is now registered as an online participant. Re-open the
-                            // human socket once so the server sends the authoritative game_state
-                            // snapshot even if the first broadcast raced the initial connection.
-                            mainHandler.postDelayed({
-                                if (activeRoomId == id && page == AppPage.ROOM) {
-                                    scope.launch { connectRoom(id, gameType, false, preserveBots = true) }
-                                }
-                            }, 900)
+                            botReady.complete(Unit)
                         }
                         override fun onMessage(webSocket: WebSocket, text: String) {
                             val data = try { JSONObject(text) } catch (_: Exception) { return }
@@ -318,12 +317,17 @@ private fun PlayHubApp() {
                                 .put("action", action).toString())
                         }
                         override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
+                            botReady.completeExceptionally(t)
                             mainHandler.post { notify("اتصال ربات قطع شد: " + (t.message ?: "خطای شبکه")) }
                         }
                     }
                     val botSocket = PlayHubApi.connectBotToRoom(context, id, bot.accessToken, botListener)
                     botSockets = botSockets + botSocket
+                    withTimeout(12000) { botReady.await() }
                 }
+                // Bot socket is online before the human joins; this starts the match
+                // immediately instead of creating a one-player waiting room.
+                connectRoom(id, gameType, false, preserveBots = withBot)
                 refreshRooms()
             } catch (e: Exception) {
                 notify(e.message ?: "ساخت اتاق ناموفق بود.")
@@ -333,6 +337,7 @@ private fun PlayHubApp() {
 
     fun joinRoom(id: String, gameType: String) {
         if (currentUser == null) { showLogin = true; return }
+        if (isBusy) return
         scope.launch { connectRoom(id.trim(), gameType, true) }
     }
 
