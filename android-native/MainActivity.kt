@@ -151,6 +151,7 @@ private fun PlayHubApp() {
     var selectedChessSquare by remember { mutableStateOf<String?>(null) }
     var lastGameSeq by remember { mutableIntStateOf(-1) }
     var roomRecoveryAttempted by remember { mutableStateOf(false) }
+    var rewardClaimedRoom by remember { mutableStateOf<String?>(null) }
 
     fun notify(message: String) {
         scope.launch { snackbar.showSnackbar(message) }
@@ -370,6 +371,29 @@ private fun PlayHubApp() {
             }
         }
     }
+
+    LaunchedEffect(activeRoomId, gameState?.optString("winner"), currentUser) {
+        val id = activeRoomId
+        val winner = gameState?.optString("winner").orEmpty()
+        if (id != null && winner.isNotBlank() && currentUser != null && rewardClaimedRoom != id) {
+            rewardClaimedRoom = id
+            try {
+                val result = PlayHubApi.claimGameRewards(context, id)
+                val award = result.optJSONObject("award")
+                if (award?.optBoolean("eligible") == true) {
+                    val progress = result.optJSONObject("progress")
+                    notify("بازی ثبت شد؛ امتیاز تجربه فعلی: " + (progress?.optInt("xp") ?: 0))
+                } else {
+                    notify("بازی با ربات بود؛ امتیاز رقابتی به آن تعلق نمی‌گیرد.")
+                }
+            } catch (e: Exception) {
+                rewardClaimedRoom = null
+                notify(e.message ?: "ثبت امتیاز بازی ناموفق بود.")
+            }
+        }
+    }
+
+
 
     BackHandler(enabled = page == AppPage.ROOM || showLogin || showProfile) {
         when {
@@ -700,6 +724,32 @@ private fun RoomsScreen(
     onVisibility: (String) -> Unit,
     onResume: () -> Unit
 ) {
+    if (showLeaderboard) {
+        val rows = leaderboard?.optJSONArray("leaderboard") ?: JSONArray()
+        AlertDialog(
+            onDismissRequest = { showLeaderboard = false },
+            containerColor = Panel,
+            title = { Text("جدول رتبه‌بندی PlayHub", color = TextMain, fontWeight = FontWeight.Black) },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (rows.length() == 0) Text("هنوز رتبه‌ای ثبت نشده است.", color = TextMuted)
+                    (0 until rows.length()).forEach { i ->
+                        val row = rows.optJSONObject(i) ?: JSONObject()
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(PanelSoft).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("#${row.optInt("rank")}", color = Amber, fontWeight = FontWeight.Black, modifier = Modifier.width(38.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(row.optString("displayName"), color = TextMain, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                Text("سطح ${row.optInt("level")} · ${row.optInt("wins")} برد", color = TextMuted, fontSize = 9.sp)
+                            }
+                            Text("${row.optInt("xp")} XP", color = Teal, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showLeaderboard = false }) { Text("بستن") } }
+        )
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             SectionTitle("اتاق‌های آنلاین", "اتاق بساز یا به بازی دوستانت بپیوند")
@@ -786,6 +836,14 @@ private fun ProfileScreen(
     var avatarPath by remember { mutableStateOf(File(context.filesDir, "profile-avatar.img").takeIf { it.exists() }?.absolutePath) }
     var status by remember { mutableStateOf("اطلاعات پروفایل را ویرایش کن.") }
     var busy by remember { mutableStateOf(false) }
+    var progression by remember(user?.id) { mutableStateOf<JSONObject?>(null) }
+    var leaderboard by remember { mutableStateOf<JSONObject?>(null) }
+    var showLeaderboard by remember { mutableStateOf(false) }
+    LaunchedEffect(user?.id) {
+        if (user != null) {
+            try { progression = PlayHubApi.getProgression(context) } catch (_: Exception) { progression = null }
+        } else progression = null
+    }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) scope.launch {
             busy = true
@@ -807,6 +865,58 @@ private fun ProfileScreen(
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         SectionTitle("پروفایل من", "حساب، تصویر و ارتباط با دوستان")
+        if (user != null) {
+            val p = progression?.optJSONObject("progress")
+            val xp = p?.optInt("xp") ?: 0
+            val level = p?.optInt("level") ?: 1
+            val levelProgress = p?.optInt("levelProgress") ?: 0
+            val badges = p?.optJSONArray("badges") ?: JSONArray()
+            val badgeNames = mapOf(
+                "first_game" to "اولین بازی",
+                "first_win" to "اولین پیروزی",
+                "ten_games" to "ده بازی",
+                "five_wins" to "پنج پیروزی",
+                "xp_500" to "۵۰۰ تجربه"
+            )
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("پیشرفت و رتبه", color = Violet, fontWeight = FontWeight.Black, fontSize = 15.sp)
+                        Text("سطح $level", color = Teal, fontWeight = FontWeight.Bold)
+                    }
+                    Text("$xp XP تجربه", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Box(Modifier.fillMaxWidth().height(9.dp).clip(CircleShape).background(PanelSoft)) {
+                        Box(Modifier.fillMaxWidth(levelProgress.coerceIn(0, 100) / 100f).fillMaxHeight().clip(CircleShape).background(Brush.horizontalGradient(listOf(Violet, Teal))))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("رتبه: #${p?.optInt("rank") ?: "—"}", color = TextMuted, fontSize = 10.sp)
+                        Text("بازی: ${p?.optInt("gamesPlayed") ?: 0}", color = TextMuted, fontSize = 10.sp)
+                        Text("برد: ${p?.optInt("wins") ?: 0}", color = TextMuted, fontSize = 10.sp)
+                    }
+                    Text("نشان‌های افتخار", color = TextMain, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    if (badges.length() == 0) Text("با کامل‌کردن بازی‌های آنلاین نشان بگیر.", color = TextMuted, fontSize = 10.sp)
+                    else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        (0 until badges.length()).take(5).forEach { i ->
+                            val id = badges.optJSONObject(i)?.optString("badge_id").orEmpty()
+                            Surface(color = Color(0xFF2A3152), shape = RoundedCornerShape(10.dp)) {
+                                Text(badgeNames[id] ?: id, color = Violet, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), fontSize = 9.sp)
+                            }
+                        }
+                    }
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            try { leaderboard = PlayHubApi.getLeaderboard(context); showLeaderboard = true }
+                            catch (e: Exception) { status = e.message ?: "دریافت جدول رتبه‌بندی ناموفق بود." }
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.EmojiEvents, null, tint = Amber)
+                        Spacer(Modifier.width(7.dp))
+                        Text("مشاهده جدول رتبه‌بندی")
+                    }
+                }
+            }
+        }
+
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(104.dp).clip(CircleShape).background(PanelSoft), contentAlignment = Alignment.Center) {
