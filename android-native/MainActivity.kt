@@ -165,7 +165,7 @@ private fun PlayHubApp() {
         }
     }
 
-    suspend fun connectRoom(id: String, gameType: String, joinFirst: Boolean) {
+    suspend fun connectRoom(id: String, gameType: String, joinFirst: Boolean, preserveBots: Boolean = false) {
         if (currentUser == null) {
             showLogin = true
             return
@@ -174,8 +174,10 @@ private fun PlayHubApp() {
         try {
             if (joinFirst) PlayHubApi.joinRoom(context, id)
             socket?.close(1000, "replace_room")
-            botSockets.forEach { it.close(1000, "replace_room") }
-            botSockets = emptyList()
+            if (!preserveBots) {
+                botSockets.forEach { it.close(1000, "replace_room") }
+                botSockets = emptyList()
+            }
             socket = null
             activeRoomId = id
             activeGameType = if (gameType == "uno") "uno" else "chess"
@@ -273,6 +275,17 @@ private fun PlayHubApp() {
                 bots.forEach { bot ->
                     var lastBotSeq = -1
                     val botListener = object : WebSocketListener() {
+                        override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
+                            // The bot is now registered as an online participant. Re-open the
+                            // human socket once so the server sends the authoritative game_state
+                            // snapshot even if the first broadcast raced the initial connection.
+                            scope.launch {
+                                delay(900)
+                                if (activeRoomId == id && page == AppPage.ROOM) {
+                                    connectRoom(id, gameType, false, preserveBots = true)
+                                }
+                            }
+                        }
                         override fun onMessage(webSocket: WebSocket, text: String) {
                             val data = try { JSONObject(text) } catch (_: Exception) { return }
                             if (data.optString("type") != "game_state" ||
