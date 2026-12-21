@@ -25,7 +25,7 @@ async function guest(name) {
 }
 async function connectSocket(token, roomId) {
   const ticket = await request(`/api/v1/rooms/${roomId}/ticket`, { method:"POST", token, body:{} });
-  assert(ticket.websocketUrl?.startsWith("wss://playhub-api-staging.seiedh51214.workers.dev/"), "invalid staging WSS URL");
+  assert(ticket.websocketUrl?.startsWith("wss://" + new URL(BASE).host + "/"), "invalid WSS URL for configured environment");
   assert(ticket.expiresIn <= 60, "WSS ticket lifetime is unexpectedly long");
   const ws = new WebSocket(ticket.websocketUrl);
   const messages = [];
@@ -107,4 +107,4 @@ console.log("PASS API status + catalog");
 console.log("CHECK real two-player game initialization");
 await testTwoPlayerGame("chess");
 await testTwoPlayerGame("uno");
-console.log("STAGING END-TO-END: ALL CHECKS PASSED");
+console.log("END-TO-END: ALL CHECKS PASSED for " + BASE);
