@@ -516,6 +516,7 @@
       await connectRoom(data.room.id, gameType);
       refreshRooms();
     } catch (e) {
+      closeSockets();
       toast(e.message);
       log("ساخت اتاق ناموفق بود: " + e.message);
     } finally {
@@ -536,6 +537,7 @@
       saveMyGame(data.room.id, gameType, readMyGames().find(x => x.id === data.room.id)?.visibility || "public");
       await connectRoom(data.room.id, gameType);
     } catch (e) {
+      closeSockets();
       toast(e.message);
       log("ورود به اتاق ناموفق بود: " + e.message);
     } finally {
@@ -632,6 +634,12 @@
       if (socket !== roomSocket || activeRoom !== id) return;
       $("liveStatus").textContent = "خطای اتصال";
       log("خطا در ارتباط زنده؛ صفحه بازی برای نمایش پیش‌نمایش حفظ شد");
+    });
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("اتصال به سرور بازی بیش از ۱۵ ثانیه طول کشید")), 15000);
+      roomSocket.addEventListener("open", () => { clearTimeout(timeout); resolve(); }, { once: true });
+      roomSocket.addEventListener("error", () => { clearTimeout(timeout); reject(new Error("اتصال زنده به بازی برقرار نشد")); }, { once: true });
+      roomSocket.addEventListener("close", () => { clearTimeout(timeout); reject(new Error("سرور اتصال بازی را پیش از شروع بست")); }, { once: true });
     });
     $("livePanel").scrollTop = 0;
     window.scrollTo({ top: 0, behavior: "instant" });
