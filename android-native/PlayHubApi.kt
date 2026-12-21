@@ -21,6 +21,7 @@ class PlayHubApiException(val statusCode: Int, message: String) : IOException(me
 
 object PlayHubApi {
     private const val BASE_URL = "https://playhub-api.seiedh51214.workers.dev"
+    private const val PROGRESSION_URL = "https://playhub-progression.seiedh51214.workers.dev"
     private const val API_PREFIX = "/api/v1"
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
@@ -157,6 +158,31 @@ object PlayHubApi {
         require(roomId.matches(Regex("[a-fA-F0-9-]{36}"))) { "شناسه اتاق معتبر نیست." }
         val result = execute(context, "$API_PREFIX/rooms/$roomId/ticket", "POST", JSONObject(), true)
         return openSocket(result.getString("websocketUrl"), listener)
+    }
+
+    suspend fun getProgression(context: Context): JSONObject =
+        progressionRequest(context, "/api/progression", "GET", null)
+
+    suspend fun getLeaderboard(context: Context): JSONObject =
+        progressionRequest(context, "/api/leaderboard", "GET", null)
+
+    suspend fun claimGameRewards(context: Context, roomId: String): JSONObject {
+        require(roomId.matches(Regex("[a-fA-F0-9-]{36}"))) { "شناسه اتاق معتبر نیست." }
+        return progressionRequest(context, "/api/claim", "POST", JSONObject().put("roomId", roomId))
+    }
+
+    private suspend fun progressionRequest(context: Context, path: String, method: String, payload: JSONObject?): JSONObject = withContext(Dispatchers.IO) {
+        val token = SecureTokenStore.read(context.applicationContext)
+            ?: throw IOException("برای دریافت امتیازها ابتدا وارد حساب شو.")
+        val builder = Request.Builder().url(PROGRESSION_URL + path)
+            .header("Accept", "application/json").header("Authorization", "Bearer " + token)
+        if (method == "POST") builder.post((payload ?: JSONObject()).toString().toRequestBody(jsonMediaType)) else builder.get()
+        client.newCall(builder.build()).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val json = try { JSONObject(raw.ifBlank { "{}" }) } catch (_: Exception) { JSONObject().put("error", "پاسخ سامانه امتیازها قابل خواندن نیست.") }
+            if (!response.isSuccessful) throw PlayHubApiException(response.code, json.optString("error", "دریافت امتیازها ناموفق بود."))
+            json
+        }
     }
 
     fun clearSession(context: Context) {
