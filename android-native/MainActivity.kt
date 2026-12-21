@@ -120,6 +120,7 @@ private fun PlayHubApp() {
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
     val snackbar = remember { SnackbarHostState() }
+    var snackbarMessage by remember { mutableStateOf<String?>(null) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     var page by remember { mutableStateOf(AppPage.HOME) }
@@ -155,7 +156,13 @@ private fun PlayHubApp() {
     var rewardClaimedRoom by remember { mutableStateOf<String?>(null) }
 
     fun notify(message: String) {
-        scope.launch { snackbar.showSnackbar(message) }
+        snackbarMessage = message
+    }
+
+    LaunchedEffect(snackbarMessage) {
+        val message = snackbarMessage ?: return@LaunchedEffect
+        snackbar.showSnackbar(message)
+        if (snackbarMessage == message) snackbarMessage = null
     }
 
     suspend fun refreshRooms() {
@@ -197,7 +204,16 @@ private fun PlayHubApp() {
             val listener = object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
                     mainHandler.post { roomStatus = "متصل به سرور PlayHub" }
-                    scope.launch {
+                    mainHandler.postDelayed({
+                        val waitingForOpponent = roomStatus.startsWith("در انتظار بازیکن (1/")
+                        if (activeRoomId == id && page == AppPage.ROOM && gameState == null &&
+                            !waitingForOpponent && !roomRecoveryAttempted) {
+                            roomRecoveryAttempted = true
+                            scope.launch { connectRoom(id, gameType, false, preserveBots = true) }
+                        }
+                    }, 1400)
+                    /* old scope retry removed */
+                    if (false) scope.launch {
                         delay(1400)
                         val waitingForOpponent = roomStatus.startsWith("در انتظار بازیکن (1/")
                         if (activeRoomId == id && page == AppPage.ROOM && gameState == null &&
@@ -293,7 +309,13 @@ private fun PlayHubApp() {
                             // The bot is now registered as an online participant. Re-open the
                             // human socket once so the server sends the authoritative game_state
                             // snapshot even if the first broadcast raced the initial connection.
-                            scope.launch {
+                            mainHandler.postDelayed({
+                                if (activeRoomId == id && page == AppPage.ROOM) {
+                                    scope.launch { connectRoom(id, gameType, false, preserveBots = true) }
+                                }
+                            }, 900)
+                            /* old bot retry removed */
+                            if (false) scope.launch {
                                 delay(900)
                                 if (activeRoomId == id && page == AppPage.ROOM) {
                                     connectRoom(id, gameType, false, preserveBots = true)
