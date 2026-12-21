@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
@@ -378,6 +379,7 @@ private fun PlayHubApp() {
         if (id != null && winner.isNotBlank() && currentUser != null && rewardClaimedRoom != id) {
             rewardClaimedRoom = id
             try {
+                delay(1400)
                 val result = PlayHubApi.claimGameRewards(context, id)
                 val award = result.optJSONObject("award")
                 if (award?.optBoolean("eligible") == true) {
