@@ -484,7 +484,7 @@
         if (data.type === "connected") log("به اتاق بازی متصل شدی");
         else if (data.type === "chat_message" || data.type === "reaction") addRoomChatMessage(data);
         else if (data.type === "waiting") {
-          $("gameBoard").textContent = "در انتظار بازیکن دوم...";
+          window.PlayHubGameUI?.renderPreview(data.gameType || activeRoom?.gameType || "chess");
           log("در انتظار بازیکن دیگر (" + data.players + "/" + data.required + ")");
         } else if (data.type === "presence") {
           $("liveStatus").textContent = "بازیکنان آنلاین: " + data.online;
