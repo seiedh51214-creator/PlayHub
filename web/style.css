@@ -358,3 +358,10 @@ body{background-color:var(--surface-0);background-image:radial-gradient(ellipse 
 @media(max-width:520px){.progress-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .button.danger{background:linear-gradient(120deg,#f36f82,#c94c68);color:#fff;border:1px solid #ff9aa855}
+
+.room-connecting-banner{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:1200;width:min(92vw,620px);padding:13px 18px;border:1px solid #9b8cff88;border-radius:14px;background:linear-gradient(110deg,#25294b,#142b3a);color:#fff;text-align:center;font-size:13px;font-weight:800;box-shadow:0 12px 40px #0008}
+.room-connecting-banner:not(.hidden){display:block}
+.game-active #livePanel{position:fixed!important;inset:0!important;z-index:1100!important;width:100%!important;height:100dvh!important;max-height:100dvh!important;overflow-y:auto!important;overscroll-behavior:contain!important;margin:0!important;padding:calc(18px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) calc(22px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))!important;border:0!important;border-radius:0!important;background:radial-gradient(ellipse at 75% 0%,#202347 0,transparent 38%),var(--bg)!important}
+.game-active #livePanel .game-board{width:100%;max-width:760px;margin-inline:auto}
+.game-active #livePanel .room-chat{max-width:760px;margin:18px auto 0}
+.game-active #livePanel .game-screen-heading{position:sticky;top:calc(-18px - env(safe-area-inset-top));z-index:5;padding:10px 0;background:#0b1020ee;backdrop-filter:blur(12px)}
