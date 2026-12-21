@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -149,6 +150,7 @@ private fun PlayHubApp() {
     var gameState by remember { mutableStateOf<JSONObject?>(null) }
     var selectedChessSquare by remember { mutableStateOf<String?>(null) }
     var lastGameSeq by remember { mutableIntStateOf(-1) }
+    var roomRecoveryAttempted by remember { mutableStateOf(false) }
 
     fun notify(message: String) {
         scope.launch { snackbar.showSnackbar(message) }
@@ -179,6 +181,7 @@ private fun PlayHubApp() {
                 botSockets = emptyList()
             }
             socket = null
+            if (activeRoomId != id) roomRecoveryAttempted = false
             activeRoomId = id
             activeGameType = if (gameType == "uno") "uno" else "chess"
             gameState = null
@@ -192,6 +195,15 @@ private fun PlayHubApp() {
             val listener = object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
                     mainHandler.post { roomStatus = "متصل به سرور PlayHub" }
+                    scope.launch {
+                        delay(1400)
+                        val waitingForOpponent = roomStatus.startsWith("در انتظار بازیکن (1/")
+                        if (activeRoomId == id && page == AppPage.ROOM && gameState == null &&
+                            !waitingForOpponent && !roomRecoveryAttempted) {
+                            roomRecoveryAttempted = true
+                            connectRoom(id, gameType, false, preserveBots = true)
+                        }
+                    }
                 }
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     val data = try { JSONObject(text) } catch (_: Exception) { return }
@@ -446,6 +458,7 @@ private fun PlayHubApp() {
                     { emoji -> sendSocket(JSONObject().put("type", "reaction").put("emoji", emoji)) },
                     { sendGameAction(it) },
                     { page = previousPage },
+                    { scope.launch { connectRoom(activeRoomId.orEmpty(), activeGameType, false, preserveBots = true) } },
                     { leaveRoom() },
                     { clipboard.setText(AnnotatedString(activeRoomId.orEmpty())); notify("شناسه اتاق کپی شد.") }
                 )
@@ -939,7 +952,7 @@ private fun RoomScreen(
     roomId: String, gameType: String, status: String, gameState: JSONObject?, userId: String,
     messages: List<RoomLine>, chatText: String, onChatText: (String) -> Unit,
     onSendChat: () -> Unit, onReaction: (String) -> Unit, onAction: (JSONObject) -> Unit,
-    onBack: () -> Unit, onLeave: () -> Unit, onCopy: () -> Unit
+    onBack: () -> Unit, onRetry: () -> Unit, onLeave: () -> Unit, onCopy: () -> Unit
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(Night).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -992,6 +1005,16 @@ private fun RoomScreen(
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     }
+                }
+                OutlinedButton(
+                    onClick = onRetry,
+                    modifier = Modifier.fillMaxWidth(),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Violet),
+                    shape = RoundedCornerShape(13.dp)
+                ) {
+                    Icon(Icons.Default.Refresh, null, tint = Violet)
+                    Spacer(Modifier.width(8.dp))
+                    Text("تلاش دوباره برای بارگذاری بازی", color = TextMain, fontSize = 11.sp)
                 }
                 Surface(
                     color = Color(0xFF1B2940),
