@@ -9,6 +9,7 @@
   let socket = null;
   let botSockets = [];
   let activeRoom = null;
+  let roomActionBusy = false;
   let currentUser = null;
   let botUrl = "";
   let claimedProgressRoom = null;
@@ -479,8 +480,22 @@
     botSockets.forEach((ws) => { try { ws.close(); } catch {} });
     botSockets = [];
   }
+  function setRoomActionBusy(value) {
+    roomActionBusy = value;
+    document.querySelectorAll(".create-room,.create-bot,.create-private,#joinBtn,.room-item button").forEach(button => {
+      button.disabled = value;
+      button.setAttribute("aria-busy", value ? "true" : "false");
+    });
+    const status = $("roomActionStatus");
+    if (status) {
+      status.classList.toggle("hidden", !value);
+      status.textContent = value ? "در حال اتصال به بازی؛ لطفاً چند لحظه صبر کن..." : "";
+    }
+  }
   async function createRoom(gameType, withBot = false, isPrivate = false) {
+    if (roomActionBusy) return;
     if (!token) return toast("ابتدا با تلگرام وارد PlayHub شو");
+    setRoomActionBusy(true);
     try {
       closeSockets();
       const maxPlayers = gameType === "chess" ? 2 : 4;
@@ -497,15 +512,20 @@
         bots = botData.bots || [];
       }
       saveMyGame(data.room.id, gameType, withBot ? "bot" : isPrivate ? "private" : "public");
-      await connectRoom(data.room.id, gameType);
       for (const bot of bots) await connectBot(data.room.id, bot);
+      await connectRoom(data.room.id, gameType);
       refreshRooms();
     } catch (e) {
       toast(e.message);
+      log("ساخت اتاق ناموفق بود: " + e.message);
+    } finally {
+      setRoomActionBusy(false);
     }
   }
   async function joinRoom(id) {
+    if (roomActionBusy) return;
     if (!token) return toast("ابتدا با تلگرام وارد PlayHub شو");
+    setRoomActionBusy(true);
     try {
       closeSockets();
       const data = await api("/api/v1/rooms/" + encodeURIComponent(id) + "/join", {
@@ -517,6 +537,9 @@
       await connectRoom(data.room.id, gameType);
     } catch (e) {
       toast(e.message);
+      log("ورود به اتاق ناموفق بود: " + e.message);
+    } finally {
+      setRoomActionBusy(false);
     }
   }
   function sendGameAction(action) {
@@ -552,12 +575,15 @@
     if (!ticket.websocketUrl || !ticket.websocketUrl.startsWith("wss://")) {
       throw new Error("نشانی اتصال امن بازی از سرور دریافت نشد");
     }
-    socket = new WebSocket(ticket.websocketUrl);
-    socket.addEventListener("open", () => {
+    const roomSocket = new WebSocket(ticket.websocketUrl);
+    socket = roomSocket;
+    roomSocket.addEventListener("open", () => {
+      if (socket !== roomSocket || activeRoom !== id) return;
       $("liveStatus").textContent = "متصل";
       log("اتصال زنده برقرار شد");
     });
-    socket.addEventListener("message", (event) => {
+    roomSocket.addEventListener("message", (event) => {
+      if (socket !== roomSocket || activeRoom !== id) return;
       try {
         const data = JSON.parse(event.data);
         if (data.type === "connected") log("به اتاق بازی متصل شدی");
@@ -596,15 +622,19 @@
         log(String(event.data));
       }
     });
-    socket.addEventListener("close", () => {
+    roomSocket.addEventListener("close", () => {
+      if (socket !== roomSocket || activeRoom !== id) return;
+      socket = null;
       $("liveStatus").textContent = "قطع شده";
       log("اتصال بازی بسته شد");
     });
-    socket.addEventListener("error", () => {
+    roomSocket.addEventListener("error", () => {
+      if (socket !== roomSocket || activeRoom !== id) return;
       $("liveStatus").textContent = "خطای اتصال";
       log("خطا در ارتباط زنده؛ صفحه بازی برای نمایش پیش‌نمایش حفظ شد");
     });
-    $("livePanel").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("livePanel").scrollTop = 0;
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
   async function connectBot(roomId, bot) {
     const ticket = await api("/api/v1/rooms/" + encodeURIComponent(roomId) + "/ticket", {
@@ -614,20 +644,11 @@
     const botSocket = new WebSocket(ticket.websocketUrl);
     botSockets.push(botSocket);
     let lastSeq = -1;
-    botSocket.addEventListener("open", () => {
-      // Reconnect the human socket after the bot is actually online. This forces
-      // the Durable Object to send a fresh authoritative game_state snapshot.
-      setTimeout(async () => {
-        if (activeRoom !== roomId || botSocket.readyState !== WebSocket.OPEN) return;
-        try {
-          if (socket && socket.readyState < WebSocket.CLOSING) socket.close(1000, "resync_after_bot_join");
-          const savedGame = readMyGames().find(x => x.id === roomId);
-          await connectRoom(roomId, savedGame?.gameType || "chess");
-          log("وضعیت بازی پس از اتصال ربات دوباره همگام شد");
-        } catch (e) {
-          log("همگام‌سازی دوباره ناموفق بود: " + e.message);
-        }
-      }, 900);
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("اتصال ربات بیش از حد طول کشید")), 12000);
+      botSocket.addEventListener("open", () => { clearTimeout(timeout); resolve(); }, { once: true });
+      botSocket.addEventListener("error", () => { clearTimeout(timeout); reject(new Error("اتصال ربات برقرار نشد")); }, { once: true });
+      botSocket.addEventListener("close", () => { clearTimeout(timeout); reject(new Error("اتصال ربات پیش از شروع بازی بسته شد")); }, { once: true });
     });
     botSocket.addEventListener("message", (event) => {
       try {
