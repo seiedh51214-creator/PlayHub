@@ -5,88 +5,106 @@ async function request(path, { method = "GET", token, body } = {}) {
   if (token) headers.authorization = `Bearer ${token}`;
   if (body !== undefined) headers["content-type"] = "application/json";
   const response = await fetch(BASE + path, {
-    method,
-    headers,
+    method, headers,
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(12000),
   });
   const raw = await response.text();
   let data;
-  try { data = JSON.parse(raw); } catch { throw new Error(`${path}: response was not JSON (HTTP ${response.status})`); }
+  try { data = JSON.parse(raw); } catch { throw new Error(`${path}: non-JSON response (HTTP ${response.status})`); }
   if (!response.ok) throw new Error(`${path}: HTTP ${response.status} — ${data.error || "request failed"}`);
   return data;
 }
-
-function assert(condition, message) {
-  if (!condition) throw new Error(message);
+function assert(condition, message) { if (!condition) throw new Error(message); }
+async function guest(name) {
+  const session = await request("/api/v1/auth/guest", { method:"POST", body:{displayName:name} });
+  assert(session.accessToken?.length >= 32 && session.user?.id, "guest auth did not return a valid session");
+  const me = await request("/api/v1/me", { token:session.accessToken });
+  assert(me.user?.id === session.user.id, "Bearer session validation failed");
+  return session;
+}
+async function connectSocket(token, roomId) {
+  const ticket = await request(`/api/v1/rooms/${roomId}/ticket`, { method:"POST", token, body:{} });
+  assert(ticket.websocketUrl?.startsWith("wss://playhub-api-staging.seiedh51214.workers.dev/"), "invalid staging WSS URL");
+  assert(ticket.expiresIn <= 60, "WSS ticket lifetime is unexpectedly long");
+  const ws = new WebSocket(ticket.websocketUrl);
+  const messages = [];
+  ws.addEventListener("message", event => {
+    try { messages.push(JSON.parse(String(event.data))); } catch {}
+  });
+  await new Promise((resolve,reject) => {
+    const timeout=setTimeout(()=>reject(new Error("WSS handshake timed out")),12000);
+    const onMessage=event=>{
+      try { if(JSON.parse(String(event.data)).type==="connected"){clearTimeout(timeout);resolve();} } catch {}
+    };
+    const onError=()=>{clearTimeout(timeout);reject(new Error("WSS handshake/transport failed"));};
+    ws.addEventListener("message",onMessage);
+    ws.addEventListener("error",onError);
+    ws.addEventListener("close",event=>{clearTimeout(timeout);reject(new Error(`WSS closed before ready (${event.code})`));});
+  });
+  return { ws, messages };
+}
+async function waitForGameState(socket, gameType, playerId) {
+  const existing = socket.messages.find(x=>x.type==="game_state");
+  if (existing) return existing;
+  return new Promise((resolve,reject)=>{
+    const timeout=setTimeout(()=>reject(new Error(`${gameType}: WSS connected but no game_state arrived for ${playerId}`)),12000);
+    const poll=()=>{
+      const state=socket.messages.find(x=>x.type==="game_state");
+      if(state){clearTimeout(timeout);resolve(state);}
+      else if(socket.ws.readyState===WebSocket.CLOSED){clearTimeout(timeout);reject(new Error(`${gameType}: socket closed before game_state`));}
+      else setTimeout(poll,100);
+    };
+    poll();
+  });
+}
+async function testTwoPlayerGame(gameType) {
+  const first=await guest(`Room test ${gameType} A`);
+  const second=await guest(`Room test ${gameType} B`);
+  const created=await request("/api/v1/rooms",{method:"POST",token:first.accessToken,body:{gameType,maxPlayers:gameType==="chess"?2:4,visibility:"private"}});
+  const roomId=created.room?.id;
+  assert(roomId, `${gameType}: room creation returned no ID`);
+  await request(`/api/v1/rooms/${roomId}/join`,{method:"POST",token:second.accessToken,body:{}});
+  const a=await connectSocket(first.accessToken,roomId);
+  const b=await connectSocket(second.accessToken,roomId);
+  try {
+    const [stateA,stateB]=await Promise.all([
+      waitForGameState(a,gameType,first.user.id),
+      waitForGameState(b,gameType,second.user.id)
+    ]);
+    for (const [state,session] of [[stateA,first],[stateB,second]]) {
+      assert(state.gameType===gameType, `${gameType}: wrong gameType in game_state`);
+      assert(Array.isArray(state.players)&&state.players.length===2, `${gameType}: expected two game players`);
+      assert(state.players.includes(session.user.id), `${gameType}: game_state missing current player`);
+      assert(Array.isArray(state.legalMoves), `${gameType}: legalMoves missing`);
+      if(gameType==="chess") {
+        assert(typeof state.fen==="string"&&state.fen.includes("/"), "chess: FEN missing");
+        assert(state.legalMoves.length>0, "chess: no initial legal moves");
+      } else {
+        assert(Array.isArray(state.hand)&&state.hand.length===7, "UNO: player hand is not seven cards");
+        assert(state.topCard&&typeof state.topCard.type==="string", "UNO: top card missing");
+      }
+    }
+    console.log(`PASS ${gameType}: two authenticated players -> WSS -> personalized game_state`);
+  } finally {
+    a.ws.close(1000,"integration test complete");
+    b.ws.close(1000,"integration test complete");
+  }
 }
 
-console.log("CHECK health");
-const health = await request("/health");
-assert(health.status === "ok" && health.database === "connected", "staging Worker/D1 health check failed");
-console.log("PASS HTTPS health + D1 binding");
+console.log("CHECK staging HTTPS + D1 health");
+const health=await request("/health");
+assert(health.status==="ok"&&health.database==="connected","staging Worker/D1 health check failed");
+console.log("PASS staging health + D1");
 
-console.log("CHECK API status");
-const status = await request("/api/v1/status");
-assert(status.guestAuth && status.rooms && status.websocket, "staging API capabilities are not enabled");
-const games = await request("/api/v1/games");
-assert(games.games?.some(g => g.id === "chess") && games.games?.some(g => g.id === "uno"), "game list is incomplete");
-console.log("PASS API status + game catalog");
+console.log("CHECK API status + game catalog");
+const status=await request("/api/v1/status");
+assert(status.guestAuth&&status.rooms&&status.websocket,"staging API capabilities are not enabled");
+const games=await request("/api/v1/games");
+assert(games.games?.some(g=>g.id==="chess")&&games.games?.some(g=>g.id==="uno"),"game catalog incomplete");
+console.log("PASS API status + catalog");
 
-console.log("CHECK guest auth");
-const session = await request("/api/v1/auth/guest", {
-  method: "POST",
-  body: { displayName: "Staging Integration Test" },
-});
-assert(session.accessToken?.length >= 32 && session.user?.id, "guest auth did not return a valid session");
-const me = await request("/api/v1/me", { token: session.accessToken });
-assert(me.user?.id === session.user.id, "Bearer session validation failed");
-console.log("PASS guest authentication + protected /me endpoint");
-
-console.log("CHECK room creation");
-const created = await request("/api/v1/rooms", {
-  method: "POST",
-  token: session.accessToken,
-  body: { gameType: "chess", maxPlayers: 2, visibility: "private" },
-});
-const roomId = created.room?.id;
-assert(roomId, "room creation did not return a room ID");
-const ticket = await request(`/api/v1/rooms/${roomId}/ticket`, {
-  method: "POST",
-  token: session.accessToken,
-  body: {},
-});
-assert(ticket.websocketUrl?.startsWith("wss://playhub-api-staging.seiedh51214.workers.dev/"), "server did not issue a staging WSS ticket");
-assert(ticket.expiresIn <= 60, "WebSocket ticket is not short-lived");
-console.log("PASS private room creation + short-lived WSS ticket");
-
-console.log("CHECK WSS handshake");
-const ws = new WebSocket(ticket.websocketUrl);
-const connected = await new Promise((resolve, reject) => {
-  const timeout = setTimeout(() => { ws.close(); reject(new Error("WSS connection timed out")); }, 12000);
-  ws.addEventListener("message", event => {
-    try {
-      const msg = JSON.parse(String(event.data));
-      if (msg.type === "connected") {
-        ws.__connected = true;
-        clearTimeout(timeout);
-        resolve(msg);
-      }
-    } catch {}
-  });
-  ws.addEventListener("error", () => {
-    clearTimeout(timeout);
-    ws.close();
-    reject(new Error("WSS handshake or transport failed"));
-  });
-  ws.addEventListener("close", event => {
-    if (!ws.__connected) {
-      clearTimeout(timeout);
-      reject(new Error(`WSS closed before connected (code ${event.code})`));
-    }
-  });
-  });
-ws.__connected = true;
-ws.close(1000, "staging smoke test complete");
-console.log(`PASS WSS upgrade + Durable Object handshake (${connected.gameType})`);
-console.log("STAGING INTEGRATION: ALL CHECKS PASSED");
+console.log("CHECK real two-player game initialization");
+await testTwoPlayerGame("chess");
+await testTwoPlayerGame("uno");
+console.log("STAGING END-TO-END: ALL CHECKS PASSED");
