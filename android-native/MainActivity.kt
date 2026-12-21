@@ -215,6 +215,7 @@ private fun PlayHubApp() {
                     val data = try { JSONObject(text) } catch (_: Exception) { return }
                     val type = data.optString("type")
                     mainHandler.post {
+                        if (activeRoomId != id || socket !== webSocket) return@post
                         when (type) {
                             "connected" -> roomStatus = "اتصال زنده برقرار شد"
                             "waiting" -> roomStatus = "در انتظار بازیکن (" + data.optInt("players") + "/" + data.optInt("required") + ")"
@@ -320,6 +321,9 @@ private fun PlayHubApp() {
                             botReady.completeExceptionally(t)
                             mainHandler.post { notify("اتصال ربات قطع شد: " + (t.message ?: "خطای شبکه")) }
                         }
+                        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                            if (!botReady.isCompleted) botReady.completeExceptionally(IllegalStateException("اتصال ربات بسته شد"))
+                        }
                     }
                     val botSocket = PlayHubApi.connectBotToRoom(context, id, bot.accessToken, botListener)
                     botSockets = botSockets + botSocket
@@ -330,6 +334,10 @@ private fun PlayHubApp() {
                 connectRoom(id, gameType, false, preserveBots = withBot)
                 refreshRooms()
             } catch (e: Exception) {
+                botSockets.forEach { try { it.close(1000, "room_setup_failed") } catch (_: Exception) {} }
+                botSockets = emptyList()
+                socket?.close(1000, "room_setup_failed")
+                socket = null
                 notify(e.message ?: "ساخت اتاق ناموفق بود.")
             } finally { isBusy = false }
         }
