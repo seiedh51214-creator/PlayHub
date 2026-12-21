@@ -521,6 +521,20 @@
     const botSocket = new WebSocket(ticket.websocketUrl);
     botSockets.push(botSocket);
     let lastSeq = -1;
+    botSocket.addEventListener("open", () => {
+      // Reconnect the human socket after the bot is actually online. This forces
+      // the Durable Object to send a fresh authoritative game_state snapshot.
+      setTimeout(async () => {
+        if (activeRoom !== roomId || botSocket.readyState !== WebSocket.OPEN) return;
+        try {
+          if (socket && socket.readyState < WebSocket.CLOSING) socket.close(1000, "resync_after_bot_join");
+          await connectRoom(roomId, labels[document.querySelector("#liveTitle")?.dataset?.game] ? document.querySelector("#liveTitle").dataset.game : (readMyGames().find(x => x.id === roomId)?.gameType || "chess"));
+          log("وضعیت بازی پس از اتصال ربات دوباره همگام شد");
+        } catch (e) {
+          log("همگام‌سازی دوباره ناموفق بود: " + e.message);
+        }
+      }, 900);
+    });
     botSocket.addEventListener("message", (event) => {
       try {
         const data = JSON.parse(event.data);
