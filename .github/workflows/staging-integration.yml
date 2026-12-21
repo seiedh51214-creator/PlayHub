@@ -1,6 +1,11 @@
 name: PlayHub staging integration
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/staging-smoke.mjs"
+      - ".github/workflows/staging-integration.yml"
 permissions:
   contents: read
 jobs:
