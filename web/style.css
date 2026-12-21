@@ -356,3 +356,5 @@ body{background-color:var(--surface-0);background-image:radial-gradient(ellipse 
 .preview-uno-table{min-height:220px;display:flex;align-items:center;justify-content:center;gap:14px;padding:22px}
 .preview-uno-table .uno-playing-card{width:100px;height:145px;display:flex;align-items:center;justify-content:center;flex-direction:column}
 @media(max-width:520px){.progress-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.button.danger{background:linear-gradient(120deg,#f36f82,#c94c68);color:#fff;border:1px solid #ff9aa855}
