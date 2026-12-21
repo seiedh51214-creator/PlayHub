@@ -863,6 +863,78 @@ private fun LoginDialog(
 }
 
 @Composable
+private fun WaitingGameBoard(type: String, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF142238))
+    ) {
+        if (type == "chess") {
+            val black = listOf("♜", "♞", "♝", "♛", "♚", "♝", "♞", "♜")
+            val white = listOf("♖", "♘", "♗", "♕", "♔", "♗", "♘", "♖")
+            Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Center) {
+                repeat(8) { row ->
+                    Row(Modifier.weight(1f).fillMaxWidth()) {
+                        repeat(8) { col ->
+                            val piece = when (row) {
+                                0 -> black[col]
+                                1 -> "♟"
+                                6 -> "♙"
+                                7 -> white[col]
+                                else -> ""
+                            }
+                            val light = (row + col) % 2 == 0
+                            Box(
+                                Modifier.weight(1f).fillMaxHeight()
+                                    .background(if (light) Color(0xFFE9E2D2) else Color(0xFF647F91)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (piece.isNotEmpty()) Text(
+                                    piece,
+                                    color = if (row <= 1) Color(0xFF18243A) else Color(0xFFF9F7F0),
+                                    fontSize = 25.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.linearGradient(listOf(Color(0xFF1D6A65), Color(0xFF17394B), Color(0xFF25244C)))
+                ),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("UNO", color = Color.White, fontWeight = FontWeight.Black, fontSize = 25.sp, letterSpacing = 3.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        listOf(
+                            Triple("7", Color(0xFFE94E67), -9f),
+                            Triple("+2", Color(0xFF4A83E8), 0f),
+                            Triple("↻", Color(0xFF39B987), 9f)
+                        ).forEach { (label, color, angle) ->
+                            Card(
+                                modifier = Modifier.width(72.dp).height(112.dp).rotate(angle),
+                                shape = RoundedCornerShape(13.dp),
+                                colors = CardDefaults.cardColors(containerColor = color),
+                                border = androidx.compose.foundation.BorderStroke(2.dp, Color.White)
+                            ) {
+                                Box(Modifier.fillMaxSize().padding(5.dp).border(1.dp, Color.White.copy(alpha=.65f), RoundedCornerShape(40)), contentAlignment = Alignment.Center) {
+                                    Text(label, color = Color.White, fontWeight = FontWeight.Black, fontSize = 30.sp)
+                                }
+                            }
+                        }
+                    }
+                    Text("میز بازی آماده است", color = Color.White.copy(alpha=.8f), fontSize = 11.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun RoomScreen(
     roomId: String, gameType: String, status: String, gameState: JSONObject?, userId: String,
     messages: List<RoomLine>, chatText: String, onChatText: (String) -> Unit,
@@ -890,7 +962,7 @@ private fun RoomScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                GameArtwork(gameType, Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(22.dp)))
+                WaitingGameBoard(gameType, Modifier.fillMaxWidth().height(if (gameType == "chess") 350.dp else 250.dp))
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Panel),
                     shape = RoundedCornerShape(20.dp),
