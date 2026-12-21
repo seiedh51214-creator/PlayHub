@@ -205,6 +205,49 @@
     root.append(node("p", "game-muted chess-help", "برای حرکت، مهره خودت را انتخاب کن و سپس خانه مقصد را بزن. قوانین حرکت در سرور بررسی می‌شوند."));
   }
 
+  function renderPreview(gameType) {
+    const root = $("gameBoard");
+    if (!root) return;
+    root.replaceChildren();
+    if (gameType === "chess") {
+      root.append(node("div", "chess-top", "صفحه شطرنج · منتظر حریف"));
+      const rows = [
+        ["r","n","b","q","k","b","n","r"],
+        ["p","p","p","p","p","p","p","p"],
+        [null,null,null,null,null,null,null,null],
+        [null,null,null,null,null,null,null,null],
+        [null,null,null,null,null,null,null,null],
+        [null,null,null,null,null,null,null,null],
+        ["P","P","P","P","P","P","P","P"],
+        ["R","N","B","Q","K","B","N","R"]
+      ];
+      const board = node("div", "chess-board preview-board");
+      rows.forEach((row, r) => row.forEach((piece, c) => {
+        const cell = node("div", "chess-square " + ((r + c) % 2 ? "dark" : "light"));
+        if (piece) {
+          const color = piece === piece.toUpperCase() ? "w" : "b";
+          const type = piece.toLowerCase();
+          cell.append(node("span", "chess-piece " + (color === "w" ? "white-piece" : "black-piece"), pieceSymbols[color][type]));
+        }
+        board.append(cell);
+      }));
+      root.append(board);
+      root.append(node("p", "game-muted chess-help", "با ورود بازیکن دوم، صفحه زنده و حرکت‌های قانونی فعال می‌شوند."));
+    } else {
+      root.append(node("div", "game-turn", "میز اونو · منتظر بازیکن"));
+      root.append(node("p", "game-muted", "کارت‌ها پس از شروع بازی به‌صورت زنده توزیع می‌شوند."));
+      const table = node("div", "uno-table preview-uno-table");
+      const samples = [["۷","red"],["+۲","blue"],["↻","green"]];
+      samples.forEach(([label,color]) => {
+        const card = node("div", "uno-playing-card face " + color);
+        card.append(node("strong", "", label));
+        card.append(node("small", "", "PlayHub"));
+        table.append(card);
+      });
+      root.append(table);
+    }
+  }
+
   function render(state, userId, send) {
     if (!state || !$("gameBoard")) return;
     if (state.gameType === "uno") renderUno(state, userId, send);
@@ -262,5 +305,5 @@
     return Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
   }
 
-  window.PlayHubGameUI = { render, botAction };
+  window.PlayHubGameUI = { render, renderPreview, botAction };
 })();
