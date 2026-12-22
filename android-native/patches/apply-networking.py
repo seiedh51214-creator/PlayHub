@@ -11,6 +11,12 @@ token_source = Path("android-native/SecureTokenStore.kt")
 text = activity.read_text(encoding="utf-8")
 
 # Always request an authoritative room snapshot after opening or reconnecting a WebSocket.
+open_marker = "                override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {"
+message_marker = "                override fun onMessage(webSocket: WebSocket, text: String) {"
+open_start = text.find(open_marker)
+message_start = text.find(message_marker, open_start)
+if open_start < 0 or message_start < 0:
+    raise SystemExit("WebSocket callbacks not found in Android source.")
 new_open = """                override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
                     webSocket.send(JSONObject().put("type", "sync").toString())
                     mainHandler.post {
@@ -18,16 +24,9 @@ new_open = """                override fun onOpen(webSocket: WebSocket, response
                             roomStatus = "اتصال زنده برقرار شد؛ در حال دریافت وضعیت بازی..."
                         }
                     }
-                }"""
-text, open_count = re.subn(
-    r"                override fun onOpen\\(webSocket: WebSocket, response: okhttp3.Response\\) \\{.*?\\n                \\}",
-    lambda _: new_open,
-    text,
-    count=1,
-    flags=re.S,
-)
-if open_count != 1:
-    raise SystemExit("WebSocket onOpen method not found in Android source.")
+                }
+"""
+text = text[:open_start] + new_open + text[message_start:]
 old_guard = "                        if (activeRoomId != id || socket !== webSocket) return@post"
 if old_guard not in text:
     raise SystemExit("WebSocket message guard not found in Android source.")
