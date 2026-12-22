@@ -386,13 +386,18 @@
       const data = await api("/api/v1/rooms");
       const list = $("roomsList");
       list.replaceChildren();
-      if (!data.rooms?.length) {
+      // Full waiting rooms cannot accept another player. They commonly remain
+      // after a bot socket failed to connect, so never advertise them as joinable.
+      const availableRooms = (data.rooms || []).filter((room) =>
+        Number(room.player_count) < Number(room.max_players)
+      );
+      if (!availableRooms.length) {
         list.append(document.createElement("div"));
         list.firstChild.className = "empty";
-        list.firstChild.textContent = "فعلاً اتاق عمومی فعالی وجود ندارد. اولین اتاق را تو بساز!";
+        list.firstChild.textContent = "فعلاً اتاق عمومیِ قابل‌پیوستن وجود ندارد. اولین اتاق را تو بساز!";
         return;
       }
-      for (const room of data.rooms) {
+      for (const room of availableRooms) {
         const row = document.createElement("div");
         row.className = "room-item";
         const info = document.createElement("div");
@@ -501,7 +506,7 @@
       const maxPlayers = gameType === "chess" ? 2 : 4;
       const data = await api("/api/v1/rooms", {
         method: "POST",
-        body: JSON.stringify({ gameType, maxPlayers, visibility: isPrivate ? "private" : "public" })
+        body: JSON.stringify({ gameType, maxPlayers, visibility: (withBot || isPrivate) ? "private" : "public" })
       });
       let bots = [];
       if (withBot) {
@@ -655,40 +660,67 @@
     window.scrollTo({ top: 0, behavior: "instant" });
   }
   async function connectBot(roomId, bot) {
-    const ticket = await api("/api/v1/rooms/" + encodeURIComponent(roomId) + "/ticket", {
-      method: "POST",
-      body: "{}"
-    }, bot.accessToken);
-    const botSocket = new WebSocket(ticket.websocketUrl);
-    botSockets.push(botSocket);
+    let lastError = null;
     let lastSeq = -1;
-    await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error("اتصال ربات بیش از حد طول کشید")), 12000);
-      botSocket.addEventListener("open", () => { clearTimeout(timeout); resolve(); }, { once: true });
-      botSocket.addEventListener("error", () => { clearTimeout(timeout); reject(new Error("اتصال ربات برقرار نشد")); }, { once: true });
-      botSocket.addEventListener("close", () => { clearTimeout(timeout); reject(new Error("اتصال ربات پیش از شروع بازی بسته شد")); }, { once: true });
-    });
-    botSocket.addEventListener("message", (event) => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      let candidate = null;
       try {
-        const data = JSON.parse(event.data);
-        if (data.type !== "game_state" || data.currentPlayer !== bot.id || data.seq <= lastSeq) return;
-        lastSeq = data.seq;
-        const action = window.PlayHubGameUI?.botAction(data);
-        if (!action) return;
-        setTimeout(() => {
-          if (botSocket.readyState === WebSocket.OPEN) {
-            botSocket.send(JSON.stringify({
-              type: "action",
-              actionId: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()),
-              action
-            }));
+        const ticket = await api("/api/v1/rooms/" + encodeURIComponent(roomId) + "/ticket", {
+          method: "POST",
+          body: "{}"
+        }, bot.accessToken);
+        if (!ticket.websocketUrl || !ticket.websocketUrl.startsWith("wss://")) {
+          throw new Error("نشانی اتصال امن ربات از سرور دریافت نشد");
+        }
+        candidate = new WebSocket(ticket.websocketUrl);
+        botSockets.push(candidate);
+        // Attach the message handler before waiting for "open": the Durable
+        // Object may send the first game_state as part of the upgrade.
+        candidate.addEventListener("message", (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            if (data.type !== "game_state" || data.currentPlayer !== bot.id || data.seq <= lastSeq) return;
+            lastSeq = data.seq;
+            const action = window.PlayHubGameUI?.botAction(data);
+            if (!action) return;
+            setTimeout(() => {
+              if (candidate.readyState === WebSocket.OPEN) {
+                candidate.send(JSON.stringify({
+                  type: "action",
+                  actionId: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()),
+                  action
+                }));
+              }
+            }, 550);
+          } catch (e) {
+            log("خطای ربات: " + e.message);
           }
-        }, 550);
-      } catch (e) {
-        log("خطای ربات: " + e.message);
+        });
+        await new Promise((resolve, reject) => {
+          let settled = false;
+          const finish = (error) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            error ? reject(error) : resolve();
+          };
+          const timeout = setTimeout(() => finish(new Error("اتصال ربات بیش از حد طول کشید")), 12000);
+          candidate.addEventListener("open", () => finish(), { once: true });
+          candidate.addEventListener("error", () => finish(new Error("اتصال ربات برقرار نشد")), { once: true });
+          candidate.addEventListener("close", () => finish(new Error("اتصال ربات پیش از شروع بسته شد")), { once: true });
+        });
+        candidate.addEventListener("error", () => log("ارتباط ربات با اتاق قطع شد"));
+        return;
+      } catch (error) {
+        lastError = error;
+        if (candidate) {
+          try { candidate.close(); } catch {}
+          botSockets = botSockets.filter((item) => item !== candidate);
+        }
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 450 * (attempt + 1)));
       }
-    });
-    botSocket.addEventListener("error", () => log("ارتباط ربات با اتاق برقرار نشد"));
+    }
+    throw lastError || new Error("اتصال ربات برقرار نشد");
   }
   function leaveRoom() {
     // Leaving the game view is not deleting the room or forgetting it.
