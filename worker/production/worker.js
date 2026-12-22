@@ -4069,7 +4069,7 @@ var worker_default = { async fetch(req, e, ctx) {
         return out({ error: "این نام کاربری قبلاً انتخاب شده است یا ذخیره‌سازی انجام نشد." }, 409);
       }
       const profile = await e.PLAYHUB_DB.prepare("SELECT u.id,u.provider,u.username,u.role,u.moderation_status,p.display_name,p.bio FROM users u LEFT JOIN profiles p ON p.user_id=u.id WHERE u.id=?").bind(a.id).first();
-      return out({ user: { id: profile.id, provider: profile.provider, username: profile.username || "", displayName: profile.display_name || "کاربر PlayHub", bio: profile.bio || "" } });
+      return out({ user: { id: profile.id, provider: profile.provider, username: profile.username || "", displayName: profile.display_name || "کاربر PlayHub", bio: profile.bio || "", role: profile.role || "user", moderationStatus: profile.moderation_status || "active" } });
     }
 
     if(req.method==="GET"&&p==="/api/v1/friends"){
@@ -4111,7 +4111,7 @@ var worker_default = { async fetch(req, e, ctx) {
       if(!q)return out({error:"پروفایل پیدا نشد."},404);return out({profile:{id:q.id,username:q.username,displayName:q.display_name||"بازیکن PlayHub",bio:q.bio||""}});
     }
     if(p.startsWith("/api/v1/messages/")){
-      const a=await user(req,e);if(!a)return out({error:"Unauthorized"},401);const friendId=decodeURIComponent(p.slice("/api/v1/messages/".length)),pair=[a.id,friendId].sort();
+      const a=await user(req,e);if(!a)return out({error:"Unauthorized"},401);if(a.moderation_status==="restricted"&&req.method==="POST")return out({error:"ارسال پیام برای این حساب موقتاً محدود شده است."},403);const friendId=decodeURIComponent(p.slice("/api/v1/messages/".length)),pair=[a.id,friendId].sort();
       const ok=await e.PLAYHUB_DB.prepare("SELECT 1 AS ok FROM friendships WHERE user_low_id=? AND user_high_id=?").bind(pair[0],pair[1]).first();
       if(!ok)return out({error:"برای پیام دادن ابتدا باید دوست باشید."},403);
       if(req.method==="GET"){const m=await e.PLAYHUB_DB.prepare("SELECT id,sender_user_id,recipient_user_id,body,created_at FROM direct_messages WHERE (sender_user_id=? AND recipient_user_id=?) OR (sender_user_id=? AND recipient_user_id=?) ORDER BY created_at DESC LIMIT 50").bind(a.id,friendId,friendId,a.id).all();return out({messages:(m.results||[]).reverse()})}
@@ -4121,6 +4121,7 @@ var worker_default = { async fetch(req, e, ctx) {
     if (req.method === "POST" && p === "/api/v1/rooms") {
       let a = await user(req, e);
       if (!a) return out({ error: "Unauthorized" }, 401);
+      if (a.moderation_status === "restricted") return out({ error: "امکان ساخت اتاق برای این حساب موقتاً محدود شده است." }, 403);
       let b = await read(req), g = b?.gameType, m = g === "chess" ? 2 : Number(b?.maxPlayers || 4);
       if (!["uno", "chess"].includes(g) || !Number.isInteger(m) || m < 2 || m > (g === "chess" ? 2 : 4)) return out({ error: "Invalid game or player limit" }, 400);
       let id = uid(), t = now();
@@ -4161,6 +4162,7 @@ const botRoom = p.match(/^\/api\/v1\/rooms\/([a-f0-9-]+)\/bot$/);
     if (req.method === "POST" && j) {
       let a = await user(req, e);
       if (!a) return out({ error: "Unauthorized" }, 401);
+      if (a.moderation_status === "restricted") return out({ error: "امکان ورود به بازی برای این حساب موقتاً محدود شده است." }, 403);
       let r = await e.PLAYHUB_DB.prepare("SELECT * FROM rooms WHERE id=? AND status='waiting'").bind(j[1]).first();
       if (!r) return out({ error: "Room not found" }, 404);
       let ex = await e.PLAYHUB_DB.prepare("SELECT seat FROM room_players WHERE room_id=? AND user_id=?").bind(r.id, a.id).first();
