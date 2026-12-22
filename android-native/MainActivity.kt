@@ -441,11 +441,27 @@ private fun PlayHubApp() {
         if (id != null && winner.isNotBlank() && currentUser != null && rewardClaimedRoom != id) {
             rewardClaimedRoom = id
             try {
-                delay(1400)
-                val result = PlayHubApi.claimGameRewards(context, id)
-                val award = result.optJSONObject("award")
+                delay(350)
+                var result: JSONObject? = null
+                var claimError: Exception? = null
+                for (attempt in 0 until 12) {
+                    try {
+                        result = PlayHubApi.claimGameRewards(context, id)
+                        claimError = null
+                        break
+                    } catch (e: Exception) {
+                        claimError = e
+                        val retryable = e is PlayHubApiException &&
+                            e.statusCode == 409 &&
+                            (e.message == "game_not_finished" || e.message == "game_result_pending")
+                        if (!retryable || attempt == 11) throw e
+                        delay(250L + attempt * 180L)
+                    }
+                }
+                val finalResult = result ?: throw (claimError ?: IOException("ثبت نتیجه بازی ناموفق بود."))
+                val award = finalResult.optJSONObject("award")
                 if (award?.optBoolean("eligible") == true) {
-                    val progress = result.optJSONObject("progress")
+                    val progress = finalResult.optJSONObject("progress")
                     notify("بازی ثبت شد؛ امتیاز تجربه فعلی: " + (progress?.optInt("xp") ?: 0))
                 } else {
                     notify("بازی با ربات بود؛ امتیاز رقابتی به آن تعلق نمی‌گیرد.")
