@@ -18,7 +18,7 @@ methods = r"""
     suspend fun updateProfile(context: Context, displayName: String, username: String, bio: String): PlayHubUser {
         val payload = JSONObject().put("displayName", displayName.trim()).put("username", username.trim()).put("bio", bio.trim())
         val user = execute(context, "$API_PREFIX/me/profile", "PATCH", payload, true).getJSONObject("user")
-        return PlayHubUser(user.getString("id"), user.optString("displayName", "کاربر PlayHub"), user.optString("provider", "telegram"), user.optString("username", ""), user.optString("bio", ""))
+        return PlayHubUser(user.getString("id"), user.optString("displayName", "کاربر PlayHub"), user.optString("provider", "telegram"), user.optString("username", ""), user.optString("bio", ""), user.optString("role", "user"), user.optString("moderationStatus", "active"))
     }
     suspend fun friends(context: Context): JSONObject = execute(context, "$API_PREFIX/friends", "GET", null, true)
     suspend fun sendFriendRequest(context: Context, username: String): JSONObject =
