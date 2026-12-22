@@ -68,3 +68,61 @@
 .admin-reply{padding:12px;border-radius:12px;background:#5ad6c811;color:var(--text);font-size:11px;line-height:2}
 .admin-reply strong{color:var(--teal)}
 @media(max-width:720px){.admin-top-actions .button{padding:8px 10px;font-size:10px}.admin-welcome{align-items:flex-start;flex-direction:column}.admin-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-stat{padding:13px}.admin-stat strong{font-size:23px}.admin-moderation{grid-template-columns:1fr 1fr}.admin-moderation input,.admin-moderation textarea{grid-column:1/-1}.admin-moderation .button{width:100%;justify-content:center}.admin-search{flex-direction:column}.admin-search button{width:100%}}
+
+
+/* Mobile layout refinement: keep the existing PlayHub visual identity */
+@media (max-width: 720px) {
+  .page { width:100%; max-width:100%; padding-inline:14px; }
+  .topbar { min-height:68px; height:auto; padding:10px 0; gap:10px; }
+  .brand { gap:8px; font-size:19px; flex-shrink:0; }
+  .brand-mark { width:34px; height:34px; border-radius:11px; }
+  main { padding:18px 0 38px; }
+  .portal-hero { display:block; padding:22px 18px; border-radius:20px; }
+  .portal-hero .hero-copy { max-width:none; width:100%; }
+  .portal-hero .hero-art { display:none !important; }
+  .portal-hero h1 { font-size:clamp(28px,8vw,35px); line-height:1.45; margin:9px 0 12px; overflow-wrap:anywhere; }
+  .portal-hero p { max-width:none; font-size:12px; line-height:2.05; }
+  .portal-actions { display:grid; grid-template-columns:1fr; gap:9px; width:100%; }
+  .portal-actions .button { width:100%; min-width:0; height:auto; min-height:46px; padding:10px 12px; white-space:normal; text-align:center; line-height:1.7; text-decoration:none; }
+  .portal-download,.support-panel { padding:18px; border-radius:19px; gap:14px; }
+  .download-copy { width:100%; max-width:none; }
+  .download-mark { width:86px; height:86px; border-radius:20px; align-self:flex-start; transform:none; }
+  .download-mark span { font-size:31px; }
+  .portal-panels { grid-template-columns:1fr; gap:10px; }
+  .portal-panel-card { padding:14px; min-width:0; }
+  .support-links { width:100%; display:grid; grid-template-columns:1fr; }
+  .support-links .button { width:100%; white-space:normal; min-height:44px; height:auto; padding:10px; }
+  footer { gap:8px; flex-wrap:wrap; line-height:1.8; }
+  .admin-main { gap:10px; min-width:0; }
+  .admin-main > .panel { padding:16px; border-radius:17px; }
+  .admin-welcome { align-items:stretch; gap:12px; }
+  .admin-welcome h1 { font-size:22px; line-height:1.5; }
+  .admin-welcome .button { width:100%; min-height:44px; }
+  .admin-tabs { margin-inline:-2px; gap:7px; padding:2px 2px 8px; scrollbar-width:thin; }
+  .admin-tabs button { flex:0 0 auto; min-height:42px; padding:9px 12px; font-size:11px; }
+  .admin-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .admin-stat { min-width:0; padding:12px 10px; gap:6px; border-radius:14px; overflow-wrap:anywhere; }
+  .admin-stat span { font-size:10px; line-height:1.7; }
+  .admin-stat strong { font-size:22px; line-height:1.3; }
+  .admin-stat small { font-size:9px; line-height:1.6; }
+  .admin-server,.admin-section-head { align-items:flex-start; flex-wrap:wrap; }
+  .admin-section-head > .button { width:100%; }
+  .admin-search { display:grid; grid-template-columns:1fr; }
+  .admin-search input,.admin-search button { width:100%; min-width:0; min-height:44px; }
+  .admin-moderation { grid-template-columns:1fr; }
+  .admin-moderation > * { width:100%; min-width:0; grid-column:auto !important; }
+  .admin-moderation .button { min-height:43px; }
+  .admin-item { min-width:0; padding:12px; }
+  .admin-item-head { align-items:flex-start; }
+  .admin-item-head > div { min-width:0; }
+  .admin-user-meta { gap:8px 12px; }
+}
+@media (max-width: 420px) {
+  .page { padding-inline:11px; }
+  .portal-hero { padding:19px 15px; }
+  .portal-hero h1 { font-size:29px; }
+  .admin-stats { grid-template-columns:1fr 1fr; gap:7px; }
+  .admin-stat strong { font-size:20px; }
+  .admin-main > .panel { padding:13px; }
+  .admin-tabs button { padding-inline:10px; }
+}
