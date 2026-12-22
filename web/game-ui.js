@@ -262,6 +262,7 @@
       rendered3d = window.PlayHub3D.render(state, userId, send) === true;
     }
     if (!rendered3d) {
+      window.PlayHub3D?.deactivate?.();
       if (state.gameType === "uno") renderUno(state, userId, send);
       else if (state.gameType === "chess") renderChess(state, userId, send);
     }
