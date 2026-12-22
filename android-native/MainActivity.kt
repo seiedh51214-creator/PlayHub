@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -1127,6 +1128,7 @@ private fun RoomScreen(
     onSendChat: () -> Unit, onReaction: (String) -> Unit, onAction: (JSONObject) -> Unit,
     onBack: () -> Unit, onRetry: () -> Unit, onLeave: () -> Unit, onCopy: () -> Unit
 ) {
+    var threeDimensional by remember { mutableStateOf(true) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(Night).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = TextMain) }
@@ -1134,6 +1136,7 @@ private fun RoomScreen(
                 Text(if (gameType == "uno") "اتاق اونو" else "اتاق شطرنج", color = TextMain, fontWeight = FontWeight.Black, fontSize = 16.sp)
                 Text(status, color = Teal, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            TextButton(onClick = { threeDimensional = !threeDimensional }) { Text(if (threeDimensional) "سه‌بعدی" else "دوبعدی", color = if (threeDimensional) Teal else Violet, fontSize = 10.sp) }
             IconButton(onClick = onCopy) { Icon(Icons.Default.ContentCopy, null, tint = Violet) }
             TextButton(onClick = onLeave) { Text("خروج", color = Amber, fontSize = 11.sp) }
         }
@@ -1206,7 +1209,7 @@ private fun RoomScreen(
             }
         } else {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (gameType == "uno") UnoBoard(gameState, userId, onAction) else ChessBoard(gameState, userId, onAction)
+                if (gameType == "uno") UnoBoard(gameState, userId, onAction, threeDimensional) else ChessBoard(gameState, userId, onAction, threeDimensional)
             }
         }
         Column(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -1238,7 +1241,7 @@ private fun RoomScreen(
 }
 
 @Composable
-private fun UnoBoard(state: JSONObject, userId: String, onAction: (JSONObject) -> Unit) {
+private fun UnoBoard(state: JSONObject, userId: String, onAction: (JSONObject) -> Unit, threeDimensional: Boolean) {
     var pending by remember { mutableStateOf<Pair<String, Int>?>(null) }
     val hand = state.optJSONArray("hand") ?: JSONArray()
     val legal = state.optJSONArray("legalMoves") ?: JSONArray()
@@ -1271,7 +1274,11 @@ private fun UnoBoard(state: JSONObject, userId: String, onAction: (JSONObject) -
                 if (state.optString("unoPending").isNotBlank()) Text("یکی از بازیکنان باید UNO را اعلام کند.", color = Amber, fontSize = 10.sp)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().graphicsLayer {
+            rotationX = if (threeDimensional) 10f else 0f
+            cameraDistance = 26f * density
+            shadowElevation = if (threeDimensional) 18f else 0f
+        }.clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(Color(0xFF263B54), Color(0xFF111C2E)))).padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("کارت روی زمین", color = TextMuted, fontSize = 9.sp)
                 UnoCard(top, Modifier.width(82.dp).height(120.dp))
@@ -1288,7 +1295,11 @@ private fun UnoBoard(state: JSONObject, userId: String, onAction: (JSONObject) -
             items((0 until hand.length()).toList()) { index ->
                 val card = hand.optJSONObject(index)
                 val canPlay = isLegalPlay(index)
-                Box(Modifier.alpha(if (canPlay) 1f else .45f).clickable(enabled = canPlay && winner.isBlank()) {
+                Box(Modifier.alpha(if (canPlay) 1f else .45f).graphicsLayer {
+                    rotationX = if (threeDimensional) 8f else 0f
+                    cameraDistance = 30f * density
+                    shadowElevation = if (threeDimensional && canPlay) 12f else 0f
+                }.clickable(enabled = canPlay && winner.isBlank()) {
                     val type = card?.optString("type").orEmpty()
                     if (type == "wild" || type == "wild4") pending = "play" to index
                     else onAction(JSONObject().put("type", "play").put("index", index))
@@ -1376,7 +1387,7 @@ private fun unoColorName(color: String): String = when (color) {
 }
 
 @Composable
-private fun ChessBoard(state: JSONObject, userId: String, onAction: (JSONObject) -> Unit) {
+private fun ChessBoard(state: JSONObject, userId: String, onAction: (JSONObject) -> Unit, threeDimensional: Boolean) {
     var selected by remember { mutableStateOf<String?>(null) }
     val players = state.optJSONArray("players") ?: JSONArray()
     val myIndex = (0 until players.length()).indexOfFirst { players.optString(it) == userId }
@@ -1394,7 +1405,11 @@ private fun ChessBoard(state: JSONObject, userId: String, onAction: (JSONObject)
                 Text(if (turn == "w") "مهره سفید" else "مهره سیاه", color = TextMuted, fontSize = 10.sp)
             }
         }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(2.dp, Line, RoundedCornerShape(10.dp))) {
+        Column(Modifier.fillMaxWidth().graphicsLayer {
+            rotationX = if (threeDimensional) 13f else 0f
+            cameraDistance = 22f * density
+            shadowElevation = if (threeDimensional) 22f else 0f
+        }.clip(RoundedCornerShape(10.dp)).border(2.dp, Line, RoundedCornerShape(10.dp))) {
             for (visualRow in 0..7) {
                 Row(Modifier.fillMaxWidth()) {
                     for (visualCol in 0..7) {
