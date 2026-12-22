@@ -4306,6 +4306,28 @@ var RoomDurableObject = class {
       ws.send(JSON.stringify({ type: "pong", at: Date.now() }));
       return;
     }
+    if (d.type === "sync") {
+      const attachment = ws.deserializeAttachment();
+      if (!attachment?.userId) {
+        ws.send(JSON.stringify({ type: "error", error: "unauthorized" }));
+        return;
+      }
+      const game = await this.s.storage.get("game");
+      if (game?.kind === "uno" || game?.kind === "chess") {
+        this.sendState(ws, game, attachment.userId);
+      } else {
+        const room = await this.e.PLAYHUB_DB.prepare("SELECT game_type FROM rooms WHERE id=?").bind(attachment.roomId).first();
+        const count = await this.e.PLAYHUB_DB.prepare("SELECT COUNT(*) AS n FROM room_players WHERE room_id=?").bind(attachment.roomId).first();
+        ws.send(JSON.stringify({
+          type: "waiting",
+          gameType: room?.game_type || attachment.gameType,
+          players: count?.n || 0,
+          required: 2,
+          reason: "waiting_for_players"
+        }));
+      }
+      return;
+    }
     if (d.type === "chat" || d.type === "reaction") {
       const attachment = ws.deserializeAttachment();
       if (!attachment?.userId) { ws.send(JSON.stringify({ type: "error", error: "unauthorized" })); return; }
