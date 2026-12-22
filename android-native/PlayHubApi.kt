@@ -11,6 +11,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
 import java.io.IOException
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 data class PlayHubUser(val id: String, val displayName: String, val provider: String = "guest", val username: String = "", val bio: String = "", val role: String = "user", val moderationStatus: String = "active")
@@ -170,6 +171,27 @@ object PlayHubApi {
     suspend fun submitSupportRequest(context: Context, subject: String, body: String): JSONObject =
         execute(context, "$API_PREFIX/support", "POST", JSONObject().put("subject", subject).put("body", body), authenticated = true)
 
+    suspend fun getAdminOverview(context: Context): JSONObject =
+        execute(context, "$API_PREFIX/admin/overview", "GET", null, authenticated = true)
+
+    suspend fun searchAdminUsers(context: Context, query: String = ""): JSONObject {
+        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        return execute(context, "$API_PREFIX/admin/users?q=$encoded&limit=40", "GET", null, authenticated = true)
+    }
+
+    suspend fun moderateAdminUser(context: Context, userId: String, status: String, reason: String): JSONObject =
+        execute(context, "$API_PREFIX/admin/users/$userId/moderation", "PATCH",
+            JSONObject().put("status", status).put("reason", reason), authenticated = true)
+
+    suspend fun revokeAdminUserSessions(context: Context, userId: String): JSONObject =
+        execute(context, "$API_PREFIX/admin/users/$userId/sessions", "DELETE", JSONObject(), authenticated = true)
+
+    suspend fun sendAdminNotification(context: Context, title: String, body: String, recipientUserId: String? = null): JSONObject {
+        val payload = JSONObject().put("title", title).put("body", body)
+        if (!recipientUserId.isNullOrBlank()) payload.put("recipientUserId", recipientUserId)
+        return execute(context, "$API_PREFIX/admin/notifications", "POST", payload, authenticated = true)
+    }
+
     suspend fun getProgression(context: Context): JSONObject =
         progressionRequest(context, "/api/progression", "GET", null)
 
@@ -219,6 +241,8 @@ object PlayHubApi {
         when (method) {
             "POST" -> builder.post(body ?: ByteArray(0).toRequestBody(null))
             "GET" -> builder.get()
+            "PATCH" -> builder.patch(body ?: ByteArray(0).toRequestBody(jsonMediaType))
+            "DELETE" -> builder.delete(body ?: ByteArray(0).toRequestBody(jsonMediaType))
             else -> throw IllegalArgumentException("HTTP method is not supported")
         }
         client.newCall(builder.build()).execute().use { response ->
