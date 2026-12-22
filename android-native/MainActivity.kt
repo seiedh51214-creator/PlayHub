@@ -868,6 +868,12 @@ private fun ProfileScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
+    var notifications by remember(user?.id) { mutableStateOf<JSONArray?>(null) }
+    var showNotifications by remember { mutableStateOf(false) }
+    var showSupport by remember { mutableStateOf(false) }
+    var supportSubject by remember { mutableStateOf("") }
+    var supportBody by remember { mutableStateOf("") }
     var displayName by remember(user) { mutableStateOf(user?.displayName.orEmpty()) }
     var username by remember(user) { mutableStateOf(user?.username.orEmpty()) }
     var bio by remember(user) { mutableStateOf(user?.bio.orEmpty()) }
@@ -880,7 +886,8 @@ private fun ProfileScreen(
     LaunchedEffect(user?.id) {
         if (user != null) {
             try { progression = PlayHubApi.getProgression(context) } catch (_: Exception) { progression = null }
-        } else progression = null
+            try { notifications = PlayHubApi.getNotifications(context).optJSONArray("notifications") ?: JSONArray() } catch (_: Exception) { notifications = JSONArray() }
+        } else { progression = null; notifications = null }
     }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) scope.launch {
@@ -899,6 +906,70 @@ private fun ProfileScreen(
             else { avatarPath = result; status = "عکس پروفایل روی همین دستگاه ذخیره شد." }
             busy = false
         }
+    }
+
+    if (showNotifications) {
+        val rows = notifications ?: JSONArray()
+        AlertDialog(
+            onDismissRequest = { showNotifications = false },
+            containerColor = Panel,
+            title = { Text("اعلان‌ها و پیام‌های PlayHub", color = TextMain, fontWeight = FontWeight.Black) },
+            text = {
+                Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    if (rows.length() == 0) Text("هنوز پیامی دریافت نکرده‌ای.", color = TextMuted)
+                    (0 until rows.length()).forEach { i ->
+                        val item = rows.optJSONObject(i) ?: JSONObject()
+                        Card(colors = CardDefaults.cardColors(containerColor = PanelSoft), shape = RoundedCornerShape(12.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(item.optString("title"), color = TextMain, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text(if (item.optInt("is_read") == 1) "خوانده‌شده" else "جدید", color = Teal, fontSize = 9.sp)
+                                }
+                                Text(item.optString("body"), color = TextMuted, fontSize = 11.sp, lineHeight = 17.sp)
+                                if (item.optInt("is_read") == 0) TextButton(onClick = {
+                                    scope.launch {
+                                        try {
+                                            PlayHubApi.markNotificationRead(context, item.optString("id"))
+                                            notifications = PlayHubApi.getNotifications(context).optJSONArray("notifications") ?: JSONArray()
+                                        } catch (e: Exception) { status = e.message ?: "ثبت وضعیت پیام ناموفق بود." }
+                                    }
+                                }) { Text("خواندم") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showNotifications = false }) { Text("بستن") } }
+        )
+    }
+
+    if (showSupport) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) showSupport = false },
+            containerColor = Panel,
+            title = { Text("درخواست پشتیبانی", color = TextMain, fontWeight = FontWeight.Black) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(supportSubject, { supportSubject = it.take(120) }, label = { Text("موضوع") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(supportBody, { supportBody = it.take(3000) }, label = { Text("توضیحات") }, minLines = 4, modifier = Modifier.fillMaxWidth())
+                    Text("درخواست به‌صورت مستقیم برای تیم PlayHub ثبت می‌شود.", color = TextMuted, fontSize = 10.sp)
+                }
+            },
+            confirmButton = {
+                Button(enabled = !busy && supportSubject.isNotBlank() && supportBody.isNotBlank(), onClick = {
+                    scope.launch {
+                        busy = true
+                        try {
+                            PlayHubApi.submitSupportRequest(context, supportSubject.trim(), supportBody.trim())
+                            supportSubject = ""; supportBody = ""; showSupport = false
+                            status = "درخواست پشتیبانی ثبت شد."
+                        } catch (e: Exception) { status = e.message ?: "ثبت درخواست ناموفق بود." }
+                        finally { busy = false }
+                    }
+                }) { Text(if (busy) "در حال ارسال..." else "ارسال درخواست") }
+            },
+            dismissButton = { TextButton(onClick = { showSupport = false }, enabled = !busy) { Text("انصراف") } }
+        )
     }
 
     if (showLeaderboard) {
@@ -1018,6 +1089,16 @@ private fun ProfileScreen(
             }
             Button(onClick = onSocial, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = PanelSoft)) {
                 Text("مدیریت دوستان و پیام‌ها")
+            }
+            OutlinedButton(onClick = { showNotifications = true }, modifier = Modifier.fillMaxWidth()) { Text("اعلان‌ها و پیام‌های PlayHub") }
+            OutlinedButton(onClick = { showSupport = true }, modifier = Modifier.fillMaxWidth()) { Text("ارسال درخواست پشتیبانی") }
+            if (user.role == "admin") {
+                Button(onClick = {
+                    try { uriHandler.openUri("https://seiedh51214-creator.github.io/PlayHub/admin.html") }
+                    catch (_: Exception) { status = "بازکردن پنل مدیریت ناموفق بود." }
+                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
+                    Text("ورود به پنل مدیریت")
+                }
             }
             OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text("خروج از حساب") }
         }
