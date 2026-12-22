@@ -15,14 +15,14 @@ function startLoop(x){
   loop();
 }
 function init(root){
-  let x=cache.get(root);
-  if(x){
+  const cached=cache.get(root);
+  if(cached){
     root.replaceChildren();
     root.classList.add("ph3d-stage");
-    root.append(x.renderer.domElement);
-    x.resize();
-    startLoop(x);
-    return x;
+    root.append(cached.renderer.domElement);
+    cached.resize();
+    startLoop(cached);
+    return cached;
   }
   root.replaceChildren();
   root.classList.add("ph3d-stage");
