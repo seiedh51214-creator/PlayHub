@@ -353,7 +353,7 @@ private fun PlayHubApp() {
                         var candidate: WebSocket? = null
                         try {
                             candidate = PlayHubApi.connectBotToRoom(context, id, bot.accessToken, botListener)
-                            botSockets = botSockets + candidate
+                            candidate?.let { botSockets = botSockets + it }
                             withTimeout(12000) { botReady.await() }
                             connected = true
                             break
