@@ -3949,9 +3949,9 @@ var worker_default = { async fetch(req, e, ctx) {
       const a = await user(req,e); if(!a)return out({error:"Unauthorized"},401); if(a.role!=="admin")return out({error:"Forbidden"},403);
       const db=e.PLAYHUB_DB, activeCutoff=new Date(Date.now()-5*60*1000).toISOString();
       const [total,recent,playing,rooms,reports,support]=await Promise.all([
-        db.prepare("SELECT COUNT(*) n FROM users WHERE provider<>'bot'").first(),
-        db.prepare("SELECT COUNT(*) n FROM users WHERE provider<>'bot' AND last_seen_at>=?").bind(activeCutoff).first(),
-        db.prepare("SELECT COUNT(DISTINCT rp.user_id) n FROM room_players rp JOIN rooms r ON r.id=rp.room_id WHERE r.status='active'").first(),
+        db.prepare("SELECT COUNT(*) n FROM users WHERE provider='telegram'").first(),
+        db.prepare("SELECT COUNT(*) n FROM users WHERE provider='telegram' AND last_seen_at>=?").bind(activeCutoff).first(),
+        db.prepare("SELECT COUNT(DISTINCT rp.user_id) n FROM room_players rp JOIN rooms r ON r.id=rp.room_id JOIN users u ON u.id=rp.user_id AND u.provider='telegram' WHERE r.status='active'").first(),
         db.prepare("SELECT COUNT(*) n FROM rooms WHERE status='active'").first(),
         db.prepare("SELECT COUNT(*) n FROM player_reports WHERE status IN ('open','reviewing')").first(),
         db.prepare("SELECT COUNT(*) n FROM support_requests WHERE status IN ('open','in_progress')").first()
@@ -3962,8 +3962,8 @@ var worker_default = { async fetch(req, e, ctx) {
       const a=await user(req,e);if(!a)return out({error:"Unauthorized"},401);if(a.role!=="admin")return out({error:"Forbidden"},403);
       const search=(new URL(req.url).searchParams.get("q")||"").trim().slice(0,80),limit=Math.min(50,Math.max(1,Number(new URL(req.url).searchParams.get("limit")||25))),offset=Math.min(5000,Math.max(0,Number(new URL(req.url).searchParams.get("offset")||0)));
       const like="%"+search+"%";
-      const rows=await e.PLAYHUB_DB.prepare("SELECT u.id,u.provider,u.username,p.display_name,u.role,u.moderation_status,u.moderation_reason,u.created_at,u.last_seen_at,COALESCE(pp.xp,0) xp,COALESCE(pp.games_played,0) games_played,COALESCE(pp.wins,0) wins FROM users u LEFT JOIN profiles p ON p.user_id=u.id LEFT JOIN player_progress pp ON pp.user_id=u.id WHERE u.provider<>'bot' AND (?='' OR u.id LIKE ? OR COALESCE(u.username,'') LIKE ? OR COALESCE(p.display_name,'') LIKE ?) ORDER BY u.created_at DESC LIMIT ? OFFSET ?").bind(search,like,like,like,limit,offset).all();
-      const count=await e.PLAYHUB_DB.prepare("SELECT COUNT(*) n FROM users u LEFT JOIN profiles p ON p.user_id=u.id WHERE u.provider<>'bot' AND (?='' OR u.id LIKE ? OR COALESCE(u.username,'') LIKE ? OR COALESCE(p.display_name,'') LIKE ?)").bind(search,like,like,like).first();
+      const rows=await e.PLAYHUB_DB.prepare("SELECT u.id,u.provider,u.username,p.display_name,u.role,u.moderation_status,u.moderation_reason,u.created_at,u.last_seen_at,COALESCE(pp.xp,0) xp,COALESCE(pp.games_played,0) games_played,COALESCE(pp.wins,0) wins FROM users u LEFT JOIN profiles p ON p.user_id=u.id LEFT JOIN player_progress pp ON pp.user_id=u.id WHERE u.provider='telegram' AND (?='' OR u.id LIKE ? OR COALESCE(u.username,'') LIKE ? OR COALESCE(p.display_name,'') LIKE ?) ORDER BY u.created_at DESC LIMIT ? OFFSET ?").bind(search,like,like,like,limit,offset).all();
+      const count=await e.PLAYHUB_DB.prepare("SELECT COUNT(*) n FROM users u LEFT JOIN profiles p ON p.user_id=u.id WHERE u.provider='telegram' AND (?='' OR u.id LIKE ? OR COALESCE(u.username,'') LIKE ? OR COALESCE(p.display_name,'') LIKE ?)").bind(search,like,like,like).first();
       return out({users:rows.results||[],total:count?.n||0,limit,offset});
     }
     if (p === "/api/v1/admin/notifications" && req.method === "POST") {
