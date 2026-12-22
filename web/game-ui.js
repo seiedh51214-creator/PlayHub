@@ -250,6 +250,7 @@
 
   function render(state, userId, send) {
     if (!state || !$("gameBoard")) return;
+    if (window.PlayHub3D?.render(state, userId, send)) return;
     if (state.gameType === "uno") renderUno(state, userId, send);
     else if (state.gameType === "chess") renderChess(state, userId, send);
   }
