@@ -37,15 +37,6 @@ if text.count(old_failure) < 2:
     raise SystemExit("WebSocket failure/close guards not found.")
 text = text.replace(old_failure, "                        if (activeRoomId == id && (socket == null || socket === webSocket)) {")
 
-text = text.replace(old_open, new_open)
-old_guard = "                        if (activeRoomId != id || socket !== webSocket) return@post"
-if old_guard not in text:
-    raise SystemExit("WebSocket message guard not found in Android source.")
-text = text.replace(old_guard, "                        if (activeRoomId != id || (socket != null && socket !== webSocket)) return@post")
-old_failure = "                        if (socket === webSocket && activeRoomId == id) {"
-if text.count(old_failure) < 2:
-    raise SystemExit("WebSocket failure/close guards not found.")
-text = text.replace(old_failure, "                        if (activeRoomId == id && (socket == null || socket === webSocket)) {")
 text = text.replace(
     "import android.os.Bundle\n",
     "import android.os.Bundle\n"
