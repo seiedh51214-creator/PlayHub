@@ -8,6 +8,7 @@ import {
   normalizeRequestedIranPhone,
   validateTelegramContact,
   TELEGRAM_LOGIN_POLICY,
+  verifiedAccountRole,
 } from "../src/auth/telegram-code-login.js";
 
 test("accepts only a contact belonging to the sender in a private chat", () => {
@@ -83,4 +84,17 @@ test("normalizes Iranian mobile input formats for phone-first login", () => {
   assert.equal(normalizeRequestedIranPhone("0994094635"), null);
   assert.equal(normalizeRequestedIranPhone("09123456789"), "+989123456789");
   assert.equal(normalizeRequestedIranPhone("123456"), null);
+});
+
+
+test("assigns admin only when the verified phone fingerprint matches the server secret", async () => {
+  const env = {
+    PLAYHUB_ADMIN_PHONE: "09123456789",
+    PHONE_HASH_SECRET: "p".repeat(40),
+  };
+  const adminHash = await hmacLoginCode("phone:+989123456789", env.PHONE_HASH_SECRET);
+  const userHash = await hmacLoginCode("phone:+989876543210", env.PHONE_HASH_SECRET);
+  assert.equal(await verifiedAccountRole(adminHash, env), "admin");
+  assert.equal(await verifiedAccountRole(userHash, env), "user");
+  assert.equal(await verifiedAccountRole(userHash, { ...env, PLAYHUB_ADMIN_PHONE: "" }), "user");
 });
