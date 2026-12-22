@@ -4017,6 +4017,16 @@ var worker_default = { async fetch(req, e, ctx) {
       await e.PLAYHUB_DB.prepare("INSERT INTO admin_audit_log(id,actor_user_id,action,target_user_id,details_json) VALUES(?,?,?,?,?)").bind(uid(),a.id,"moderate_user",target,JSON.stringify({status,reason})).run();
       return out({ok:true,status});
     }
+    const revokeSessions=p.match(/^\/api\/v1\/admin\/users\/([^/]+)\/sessions$/);
+    if(revokeSessions&&req.method==="DELETE"){
+      const a=await user(req,e);if(!a)return out({error:"Unauthorized"},401);if(a.role!=="admin")return out({error:"Forbidden"},403);
+      const target=decodeURIComponent(revokeSessions[1]);if(target===a.id)return out({error:"مدیر نمی‌تواند نشست خودش را از این بخش لغو کند."},400);
+      const targetUser=await e.PLAYHUB_DB.prepare("SELECT id FROM users WHERE id=? AND role='user' AND provider='telegram'").bind(target).first();
+      if(!targetUser)return out({error:"حساب کاربر پیدا نشد."},404);
+      const result=await e.PLAYHUB_DB.prepare("DELETE FROM auth_sessions WHERE user_id=?").bind(target).run();
+      await e.PLAYHUB_DB.prepare("INSERT INTO admin_audit_log(id,actor_user_id,action,target_user_id,details_json) VALUES(?,?,?,?,?)").bind(uid(),a.id,"revoke_user_sessions",target,JSON.stringify({revokedSessions:result.meta?.changes||0})).run();
+      return out({ok:true,revokedSessions:result.meta?.changes||0});
+    }
     if (p === "/api/v1/notifications" && req.method === "GET") {
       const a=await user(req,e);if(!a)return out({error:"Unauthorized"},401);
       const rows=await e.PLAYHUB_DB.prepare("SELECT n.id,n.title,n.body,n.created_at,CASE WHEN r.user_id IS NULL THEN 0 ELSE 1 END is_read FROM admin_notifications n LEFT JOIN user_notification_reads r ON r.notification_id=n.id AND r.user_id=? WHERE n.recipient_user_id IS NULL OR n.recipient_user_id=? ORDER BY n.created_at DESC LIMIT 50").bind(a.id,a.id).all();
