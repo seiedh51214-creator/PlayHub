@@ -1,6 +1,6 @@
 # Production Worker snapshot
 
-These files mirror the production Cloudflare Worker bundle as of 2026-12-22, including the administrative API update. The Worker is currently deployed as `playhub-api`.
+These files mirror the production Cloudflare Worker bundle as of 2026-12-22 (updated 17:14 UTC), including the administrative API update. The Worker is currently deployed as `playhub-api`.
 
 - `worker.js` is the main module.
 - `uno-engine.js` is its imported game module.
