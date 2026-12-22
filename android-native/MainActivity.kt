@@ -1209,7 +1209,8 @@ private fun AdminScreen(onBack: () -> Unit) {
             OutlinedButton(onClick = { scope.launch { refresh() } }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("به‌روزرسانی", fontSize = 11.sp) }
         }
         Text("مدیریت کاربران تأییدشده تلگرام", color = Violet, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        OutlinedTextField(query, { query = it }, label = { Text("جست‌وجو با شناسه یا نام کاربری") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Text("برای حفظ حریم خصوصی، شماره کامل ذخیره نمی‌شود؛ می‌توانی با شماره تأییدشده، حساب مربوط را پیدا کنی.", color = TextMuted, fontSize = 9.sp, lineHeight = 15.sp)
+        OutlinedTextField(query, { query = it }, label = { Text("جست‌وجو با شماره تأییدشده، شناسه یا نام کاربری") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Button(onClick = { scope.launch { refresh() } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("جست‌وجوی کاربران") }
         Text(status, color = TextMuted, fontSize = 10.sp)
         val rows = users ?: JSONArray()
