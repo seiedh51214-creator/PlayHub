@@ -4377,11 +4377,11 @@ var RoomDurableObject = class {
       await this.s.storage.put("game", game);
       await this.e.PLAYHUB_DB.prepare("INSERT INTO game_events(room_id,actor_user_id,event_type,payload_json) VALUES(?,?,?,?)").bind(a.roomId, a.userId, game.kind + "_action", JSON.stringify({ actionId: d.actionId, action: d.action, seq: game.seq })).run();
       ws.send(JSON.stringify({ type: "action_ack", actionId: d.actionId, seq: game.seq, result }));
-      this.broadcastState(game);
       if (game.finished) {
         await this.e.PLAYHUB_DB.prepare("UPDATE rooms SET status='finished',updated_at=? WHERE id=?").bind(now(), a.roomId).run();
         await this.e.PLAYHUB_DB.prepare("INSERT OR IGNORE INTO game_results(id,room_id,winner_user_id,result_json) VALUES(?,?,?,?)").bind(uid(), a.roomId, game.winner, JSON.stringify({ gameType: game.kind, seq: game.seq })).run();
       }
+      this.broadcastState(game);
     });
   }
   async webSocketClose() {
