@@ -681,8 +681,9 @@
     botSocket.addEventListener("error", () => log("ارتباط ربات با اتاق برقرار نشد"));
   }
   function leaveRoom() {
-    const leaving = activeRoom; closeSockets(); activeRoom = null;
-    if (leaving) removeMyGame(leaving);
+    // Leaving the game view is not deleting the room or forgetting it.
+    // Keep the room ID so the same member can reconnect after returning home.
+    closeSockets(); activeRoom = null;
     $("livePanel").classList.add("hidden"); backToHome();
   }
 
