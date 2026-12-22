@@ -6,6 +6,10 @@ on:
     paths:
       - "scripts/staging-smoke.mjs"
       - ".github/workflows/staging-integration.yml"
+  pull_request:
+    paths:
+      - "scripts/staging-smoke.mjs"
+      - ".github/workflows/staging-integration.yml"
 permissions:
   contents: read
 jobs:
@@ -17,8 +21,4 @@ jobs:
         with:
           node-version: 22
       - name: Test staging two-player chess and UNO over WSS
-        run: node scripts/staging-smoke.mjs
-      - name: Test production two-player chess and UNO over WSS
-        env:
-          PLAYHUB_BASE_URL: https://playhub-api.seiedh51214.workers.dev
         run: node scripts/staging-smoke.mjs

@@ -12,7 +12,11 @@ async function request(path, { method = "GET", token, body } = {}) {
   const raw = await response.text();
   let data;
   try { data = JSON.parse(raw); } catch { throw new Error(`${path}: non-JSON response (HTTP ${response.status})`); }
-  if (!response.ok) throw new Error(`${path}: HTTP ${response.status} — ${data.error || "request failed"}`);
+  if (!response.ok) {
+    const error = new Error(`${path}: HTTP ${response.status} — ${data.error || "request failed"}`);
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 function assert(condition, message) { if (!condition) throw new Error(message); }
@@ -104,7 +108,54 @@ const games=await request("/api/v1/games");
 assert(games.games?.some(g=>g.id==="chess")&&games.games?.some(g=>g.id==="uno"),"game catalog incomplete");
 console.log("PASS API status + catalog");
 
+async function testBotGame(gameType) {
+  const player = await guest("Room bot test " + gameType);
+  try {
+    await request("/api/v1/rooms/00000000-0000-4000-8000-000000000000/bot", {
+      method: "POST", token: player.accessToken, body: { count: 1 }
+    });
+  } catch (error) {
+    if (error.status === 404 && error.message.endsWith("— Not Found")) {
+      console.log("SKIP " + gameType + " bot test: staging Worker has no /bot route yet");
+      return;
+    }
+    if (error.status !== 404) throw error;
+  }
+  const created = await request("/api/v1/rooms", {
+    method: "POST", token: player.accessToken,
+    body: { gameType, maxPlayers: gameType === "chess" ? 2 : 4, visibility: "private" }
+  });
+  const roomId = created.room?.id;
+  assert(roomId, gameType + ": bot test room creation returned no ID");
+  const botData = await request("/api/v1/rooms/" + roomId + "/bot", {
+    method: "POST", token: player.accessToken, body: { count: 1 }
+  });
+  const bot = botData.bots?.[0];
+  assert(bot?.id && bot.accessToken, gameType + ": bot session was not returned");
+  const humanSocket = await connectSocket(player.accessToken, roomId);
+  const botSocket = await connectSocket(bot.accessToken, roomId);
+  try {
+    const [humanState, botState] = await Promise.all([
+      waitForGameState(humanSocket, gameType, player.user.id),
+      waitForGameState(botSocket, gameType, bot.id)
+    ]);
+    for (const [state, id] of [[humanState, player.user.id], [botState, bot.id]]) {
+      assert(state.gameType === gameType, gameType + ": bot room returned the wrong game");
+      assert(Array.isArray(state.players) && state.players.length === 2, gameType + ": bot room must contain exactly two players");
+      assert(state.players.includes(id), gameType + ": personalized state omitted its player");
+      assert(Array.isArray(state.legalMoves), gameType + ": legalMoves missing in bot room");
+    }
+    console.log("PASS " + gameType + ": human + bot -> WSS -> personalized game_state");
+  } finally {
+    humanSocket.ws.close(1000, "bot integration test complete");
+    botSocket.ws.close(1000, "bot integration test complete");
+  }
+}
+
 console.log("CHECK real two-player game initialization");
 await testTwoPlayerGame("chess");
 await testTwoPlayerGame("uno");
+console.log("CHECK bot room initialization");
+await testBotGame("chess");
+await testBotGame("uno");
 console.log("END-TO-END: ALL CHECKS PASSED for " + BASE);

@@ -6,6 +6,10 @@ on:
     paths:
       - "web/**"
       - ".github/workflows/web-validation.yml"
+  pull_request:
+    paths:
+      - "web/**"
+      - ".github/workflows/web-validation.yml"
 
 permissions:
   contents: read
@@ -24,6 +28,7 @@ jobs:
         run: |
           node --check web/app.js
           node --check web/game-ui.js
+          node --input-type=module --check < web/game-3d.js
       - name: Verify required UI hooks
         run: |
           grep -q 'id="profileDrawer"' web/index.html

@@ -33,6 +33,7 @@ object PlayHubApi {
         .writeTimeout(30, TimeUnit.SECONDS)
         .callTimeout(60, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
+        .pingInterval(25, TimeUnit.SECONDS)
         .build()
 
     suspend fun createGuest(context: Context, displayName: String): PlayHubSession {

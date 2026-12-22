@@ -173,6 +173,7 @@ private fun PlayHubApp() {
             val result = PlayHubApi.listRooms(context)
             val array = result.optJSONArray("rooms") ?: JSONArray()
             rooms = (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+                .filter { room -> room.optInt("player_count") < room.optInt("max_players") }
         } catch (e: Exception) {
             notify(e.message ?: "دریافت اتاق‌ها ناموفق بود.")
         }
@@ -245,14 +246,35 @@ private fun PlayHubApp() {
                         if (socket === webSocket && activeRoomId == id) {
                             roomStatus = "خطای اتصال: " + (t.message ?: "شبکه در دسترس نیست")
                             socket = null
+                            if (!roomRecoveryAttempted && currentUser != null) {
+                                roomRecoveryAttempted = true
+                                roomStatus = "ارتباط قطع شد؛ تلاش مجدد برای اتصال..."
+                                scope.launch {
+                                    delay(1200)
+                                    if (activeRoomId == id && socket == null && currentUser != null) {
+                                        connectRoom(id, gameType, false, preserveBots = botSockets.isNotEmpty())
+                                    }
+                                }
+                            }
                         }
                     }
                 }
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                     mainHandler.post {
                         if (socket === webSocket && activeRoomId == id) {
-                            roomStatus = "اتصال بسته شد"
                             socket = null
+                            if (!roomRecoveryAttempted && currentUser != null) {
+                                roomRecoveryAttempted = true
+                                roomStatus = "اتصال بسته شد؛ تلاش مجدد برای اتصال..."
+                                scope.launch {
+                                    delay(1200)
+                                    if (activeRoomId == id && socket == null && currentUser != null) {
+                                        connectRoom(id, gameType, false, preserveBots = botSockets.isNotEmpty())
+                                    }
+                                }
+                            } else {
+                                roomStatus = "اتصال بسته شد"
+                            }
                         }
                     }
                 }
@@ -296,38 +318,53 @@ private fun PlayHubApp() {
             isBusy = true
             try {
                 val maxPlayers = if (gameType == "chess") 2 else 4
-                val id = PlayHubApi.createRoom(context, gameType, maxPlayers, visibility)
+                val id = PlayHubApi.createRoom(context, gameType, maxPlayers, if (withBot) "private" else visibility)
                 val bots = if (withBot) PlayHubApi.addBot(context, id, 1) else emptyList()
                 bots.forEach { bot ->
-                    val botReady = CompletableDeferred<Unit>()
-                    var lastBotSeq = -1
-                    val botListener = object : WebSocketListener() {
-                        override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
-                            botReady.complete(Unit)
+                    var connected = false
+                    var lastBotError: Exception? = null
+                    for (attempt in 0 until 3) {
+                        val botReady = CompletableDeferred<Unit>()
+                        var lastBotSeq = -1
+                        val botListener = object : WebSocketListener() {
+                            override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
+                                botReady.complete(Unit)
+                            }
+                            override fun onMessage(webSocket: WebSocket, text: String) {
+                                val data = try { JSONObject(text) } catch (_: Exception) { return }
+                                if (data.optString("type") != "game_state" ||
+                                    data.optString("currentPlayer") != bot.id ||
+                                    data.optInt("seq", -1) <= lastBotSeq) return
+                                lastBotSeq = data.optInt("seq", -1)
+                                val action = playHubBotAction(data) ?: return
+                                webSocket.send(JSONObject()
+                                    .put("type", "action")
+                                    .put("actionId", UUID.randomUUID().toString())
+                                    .put("action", action).toString())
+                            }
+                            override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
+                                botReady.completeExceptionally(t)
+                                mainHandler.post { notify("اتصال ربات قطع شد: " + (t.message ?: "خطای شبکه")) }
+                            }
+                            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                                if (!botReady.isCompleted) botReady.completeExceptionally(IllegalStateException("اتصال ربات بسته شد"))
+                            }
                         }
-                        override fun onMessage(webSocket: WebSocket, text: String) {
-                            val data = try { JSONObject(text) } catch (_: Exception) { return }
-                            if (data.optString("type") != "game_state" ||
-                                data.optString("currentPlayer") != bot.id ||
-                                data.optInt("seq", -1) <= lastBotSeq) return
-                            lastBotSeq = data.optInt("seq", -1)
-                            val action = playHubBotAction(data) ?: return
-                            webSocket.send(JSONObject()
-                                .put("type", "action")
-                                .put("actionId", UUID.randomUUID().toString())
-                                .put("action", action).toString())
-                        }
-                        override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
-                            botReady.completeExceptionally(t)
-                            mainHandler.post { notify("اتصال ربات قطع شد: " + (t.message ?: "خطای شبکه")) }
-                        }
-                        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                            if (!botReady.isCompleted) botReady.completeExceptionally(IllegalStateException("اتصال ربات بسته شد"))
+                        var candidate: WebSocket? = null
+                        try {
+                            candidate = PlayHubApi.connectBotToRoom(context, id, bot.accessToken, botListener)
+                            candidate?.let { botSockets = botSockets + it }
+                            withTimeout(12000) { botReady.await() }
+                            connected = true
+                            break
+                        } catch (e: Exception) {
+                            lastBotError = e
+                            candidate?.close(1000, "bot_connection_retry")
+                            if (candidate != null) botSockets = botSockets.filterNot { it === candidate }
+                            if (attempt < 2) delay(600L * (attempt + 1))
                         }
                     }
-                    val botSocket = PlayHubApi.connectBotToRoom(context, id, bot.accessToken, botListener)
-                    botSockets = botSockets + botSocket
-                    withTimeout(12000) { botReady.await() }
+                    if (!connected) throw lastBotError ?: IllegalStateException("اتصال ربات برقرار نشد.")
                 }
                 // Bot socket is online before the human joins; this starts the match
                 // immediately instead of creating a one-player waiting room.

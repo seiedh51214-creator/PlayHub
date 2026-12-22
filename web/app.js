@@ -8,6 +8,9 @@
   if (savedAuthVersion !== AUTH_SCHEMA_VERSION) { token = ""; localStorage.removeItem("playhub_token"); localStorage.setItem("playhub_auth_version", AUTH_SCHEMA_VERSION); }
   let socket = null;
   let botSockets = [];
+  let roomHeartbeat = null;
+  let roomReconnectTimer = null;
+  let roomReconnectAttempts = 0;
   let activeRoom = null;
   let roomActionBusy = false;
   let currentUser = null;
@@ -386,13 +389,18 @@
       const data = await api("/api/v1/rooms");
       const list = $("roomsList");
       list.replaceChildren();
-      if (!data.rooms?.length) {
+      // Full waiting rooms cannot accept another player. They commonly remain
+      // after a bot socket failed to connect, so never advertise them as joinable.
+      const availableRooms = (data.rooms || []).filter((room) =>
+        Number(room.player_count) < Number(room.max_players)
+      );
+      if (!availableRooms.length) {
         list.append(document.createElement("div"));
         list.firstChild.className = "empty";
-        list.firstChild.textContent = "فعلاً اتاق عمومی فعالی وجود ندارد. اولین اتاق را تو بساز!";
+        list.firstChild.textContent = "فعلاً اتاق عمومیِ قابل‌پیوستن وجود ندارد. اولین اتاق را تو بساز!";
         return;
       }
-      for (const room of data.rooms) {
+      for (const room of availableRooms) {
         const row = document.createElement("div");
         row.className = "room-item";
         const info = document.createElement("div");
@@ -475,9 +483,15 @@
   }
 
   function closeSockets() {
-    if (socket) socket.close();
+    if (roomHeartbeat) clearInterval(roomHeartbeat);
+    if (roomReconnectTimer) clearTimeout(roomReconnectTimer);
+    roomHeartbeat = null;
+    roomReconnectTimer = null;
+    roomReconnectAttempts = 0;
+    const current = socket;
     socket = null;
-    botSockets.forEach((ws) => { try { ws.close(); } catch {} });
+    if (current) { try { current.close(1000, "room_switch"); } catch {} }
+    botSockets.forEach((ws) => { try { ws.close(1000, "room_switch"); } catch {} });
     botSockets = [];
   }
   function setRoomActionBusy(value) {
@@ -501,7 +515,7 @@
       const maxPlayers = gameType === "chess" ? 2 : 4;
       const data = await api("/api/v1/rooms", {
         method: "POST",
-        body: JSON.stringify({ gameType, maxPlayers, visibility: isPrivate ? "private" : "public" })
+        body: JSON.stringify({ gameType, maxPlayers, visibility: (withBot || isPrivate) ? "private" : "public" })
       });
       let bots = [];
       if (withBot) {
@@ -580,115 +594,206 @@
       $("gameBoard").textContent = "صفحه بازی بارگذاری نشد؛ فایل رابط بازی در دسترس نیست.";
       log("خطای رابط بازی: PlayHubGameUI یا renderPreview بارگذاری نشده است");
     }
-    const ticket = await api("/api/v1/rooms/" + encodeURIComponent(id) + "/ticket", {
-      method: "POST",
-      body: "{}"
-    });
-    if (!ticket.websocketUrl || !ticket.websocketUrl.startsWith("wss://")) {
-      throw new Error("نشانی اتصال امن بازی از سرور دریافت نشد");
-    }
-    const roomSocket = new WebSocket(ticket.websocketUrl);
-    socket = roomSocket;
-    roomSocket.addEventListener("open", () => {
-      if (socket !== roomSocket || activeRoom !== id) return;
-      $("liveStatus").textContent = "متصل";
-      log("اتصال زنده برقرار شد");
-    });
-    roomSocket.addEventListener("message", (event) => {
-      if (socket !== roomSocket || activeRoom !== id) return;
+    if (roomReconnectTimer) clearTimeout(roomReconnectTimer);
+    roomReconnectTimer = null;
+    let connected = false;
+    let lastConnectError = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      let roomSocket = null;
       try {
-        const data = JSON.parse(event.data);
-        if (data.type === "connected") log("به اتاق بازی متصل شدی");
-        else if (data.type === "chat_message" || data.type === "reaction") addRoomChatMessage(data);
-        else if (data.type === "waiting") {
-          window.PlayHubGameUI?.renderPreview(data.gameType || gameType || "chess");
-          log("در انتظار بازیکن دیگر (" + data.players + "/" + data.required + ")");
-        } else if (data.type === "presence") {
-          $("liveStatus").textContent = "بازیکنان آنلاین: " + data.online;
-        } else if (data.type === "game_state") {
-          $("liveStatus").textContent = "بازی در حال اجرا";
-          if (typeof window.PlayHubGameUI?.render === "function") {
-            window.PlayHubGameUI.render(data, currentUser?.id, sendGameAction);
-          } else {
-            $("gameBoard").textContent = "وضعیت بازی دریافت شد، اما فایل نمایش بازی بارگذاری نشده است.";
-            log("خطای رابط بازی: تابع render پیدا نشد");
-          }
-          if (data.winner && activeRoom && token && claimedProgressRoom !== activeRoom) {
-            claimedProgressRoom = activeRoom;
-            setTimeout(async () => {
-              try {
-                const reward = await progressionApi("/api/claim", { method:"POST", body:JSON.stringify({roomId:activeRoom}) });
-                if (reward.award?.eligible) { toast("بازی ثبت شد؛ امتیاز تجربه به‌روز شد."); loadProgression(); }
-              } catch(e) { claimedProgressRoom = null; log("ثبت امتیاز بازی: "+e.message); }
-            }, 1400);
-          }
-        } else if (data.type === "error") {
-          log("خطای بازی: " + data.error);
-          toast("حرکت انجام نشد: " + data.error);
-        } else if (data.type === "action_ack") {
-          // The server accepted the move; the next game_state carries the updated board.
-        } else {
-          log(JSON.stringify(data));
+        const ticket = await api("/api/v1/rooms/" + encodeURIComponent(id) + "/ticket", {
+          method: "POST",
+          body: "{}"
+        });
+        if (!ticket.websocketUrl || !ticket.websocketUrl.startsWith("wss://")) {
+          throw new Error("نشانی اتصال امن بازی از سرور دریافت نشد");
         }
-      } catch {
-        log(String(event.data));
+        roomSocket = new WebSocket(ticket.websocketUrl);
+        socket = roomSocket;
+        await new Promise((resolve, reject) => {
+          let settled = false;
+          const finish = (error) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            error ? reject(error) : resolve();
+          };
+          const timeout = setTimeout(() => finish(new Error("اتصال به سرور بازی بیش از ۱۵ ثانیه طول کشید")), 15000);
+          roomSocket.addEventListener("open", () => {
+            if (socket !== roomSocket || activeRoom !== id) {
+              finish(new Error("درخواست اتصال اتاق لغو شد"));
+              return;
+            }
+            $("liveStatus").textContent = "متصل";
+            log("اتصال زنده برقرار شد");
+            if (roomHeartbeat) clearInterval(roomHeartbeat);
+            roomHeartbeat = setInterval(() => {
+              if (socket === roomSocket && roomSocket.readyState === WebSocket.OPEN) {
+                try { roomSocket.send(JSON.stringify({ type: "ping" })); } catch {}
+              }
+            }, 25000);
+            roomReconnectAttempts = 0;
+            finish();
+          }, { once: true });
+          roomSocket.addEventListener("message", (event) => {
+            if (socket !== roomSocket || activeRoom !== id) return;
+            try {
+              const data = JSON.parse(event.data);
+              if (data.type === "pong") return;
+              if (data.type === "connected") log("به اتاق بازی متصل شدی");
+              else if (data.type === "chat_message" || data.type === "reaction") addRoomChatMessage(data);
+              else if (data.type === "waiting") {
+                window.PlayHubGameUI?.renderPreview(data.gameType || gameType || "chess");
+                $("liveStatus").textContent = "در انتظار بازیکن (" + data.players + "/" + data.required + ")";
+                log("در انتظار بازیکن دیگر (" + data.players + "/" + data.required + ")");
+              } else if (data.type === "presence") {
+                $("liveStatus").textContent = "بازیکنان آنلاین: " + data.online;
+              } else if (data.type === "game_state") {
+                $("liveStatus").textContent = "بازی در حال اجرا";
+                if (typeof window.PlayHubGameUI?.render === "function") {
+                  window.PlayHubGameUI.render(data, currentUser?.id, sendGameAction);
+                } else {
+                  $("gameBoard").textContent = "وضعیت بازی دریافت شد، اما فایل نمایش بازی بارگذاری نشده است.";
+                  log("خطای رابط بازی: تابع render پیدا نشد");
+                }
+                if (data.winner && activeRoom && token && claimedProgressRoom !== activeRoom) {
+                  claimedProgressRoom = activeRoom;
+                  setTimeout(async () => {
+                    try {
+                      const reward = await progressionApi("/api/claim", { method:"POST", body:JSON.stringify({roomId:activeRoom}) });
+                      if (reward.award?.eligible) { toast("بازی ثبت شد؛ امتیاز تجربه به‌روز شد."); loadProgression(); }
+                    } catch(e) { claimedProgressRoom = null; log("ثبت امتیاز بازی: "+e.message); }
+                  }, 1400);
+                }
+              } else if (data.type === "error") {
+                log("خطای بازی: " + data.error);
+                toast("حرکت انجام نشد: " + data.error);
+              } else if (data.type === "action_ack") {
+                // The server accepted the move; the next game_state carries the updated board.
+              } else {
+                log(JSON.stringify(data));
+              }
+            } catch {
+              log(String(event.data));
+            }
+          });
+          roomSocket.addEventListener("error", () => {
+            if (!settled) finish(new Error("اتصال زنده به بازی برقرار نشد"));
+            else {
+              $("liveStatus").textContent = "خطای اتصال";
+              log("اختلال موقت در ارتباط زنده");
+            }
+          });
+          roomSocket.addEventListener("close", (event) => {
+            if (socket !== roomSocket || activeRoom !== id) return;
+            socket = null;
+            if (roomHeartbeat) clearInterval(roomHeartbeat);
+            roomHeartbeat = null;
+            if (!settled) {
+              finish(new Error("سرور اتصال بازی را پیش از شروع بست (" + event.code + ")"));
+              return;
+            }
+            $("liveStatus").textContent = "قطع شده؛ تلاش برای اتصال دوباره...";
+            log("اتصال بازی قطع شد؛ اتصال مجدد به‌صورت خودکار انجام می‌شود");
+            if (roomReconnectAttempts < 5 && token && activeRoom === id) {
+              const delay = Math.min(1000 * (2 ** roomReconnectAttempts), 15000);
+              roomReconnectAttempts += 1;
+              roomReconnectTimer = setTimeout(() => {
+                if (activeRoom === id && token) {
+                  connectRoom(id, gameType).catch((error) => {
+                    $("liveStatus").textContent = "اتصال مجدد ناموفق بود";
+                    log("اتصال مجدد ناموفق بود: " + error.message);
+                  });
+                }
+              }, delay);
+            } else {
+              $("liveStatus").textContent = "اتصال قطع شد؛ برای تلاش دوباره وارد بازی شو";
+            }
+          });
+        });
+        connected = true;
+        break;
+      } catch (error) {
+        lastConnectError = error;
+        if (roomHeartbeat) clearInterval(roomHeartbeat);
+        roomHeartbeat = null;
+        if (roomSocket) {
+          if (socket === roomSocket) socket = null;
+          try { roomSocket.close(1000, "retry_connection"); } catch {}
+        }
+        if (attempt < 2) {
+          $("liveStatus").textContent = "تلاش دوباره برای اتصال (" + (attempt + 2) + "/3)";
+          log("اتصال برقرار نشد؛ تلاش مجدد: " + error.message);
+          await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+        }
       }
-    });
-    roomSocket.addEventListener("close", () => {
-      if (socket !== roomSocket || activeRoom !== id) return;
-      socket = null;
-      $("liveStatus").textContent = "قطع شده";
-      log("اتصال بازی بسته شد");
-    });
-    roomSocket.addEventListener("error", () => {
-      if (socket !== roomSocket || activeRoom !== id) return;
-      $("liveStatus").textContent = "خطای اتصال";
-      log("خطا در ارتباط زنده؛ صفحه بازی برای نمایش پیش‌نمایش حفظ شد");
-    });
-    await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error("اتصال به سرور بازی بیش از ۱۵ ثانیه طول کشید")), 15000);
-      roomSocket.addEventListener("open", () => { clearTimeout(timeout); resolve(); }, { once: true });
-      roomSocket.addEventListener("error", () => { clearTimeout(timeout); reject(new Error("اتصال زنده به بازی برقرار نشد")); }, { once: true });
-      roomSocket.addEventListener("close", () => { clearTimeout(timeout); reject(new Error("سرور اتصال بازی را پیش از شروع بست")); }, { once: true });
-    });
+    }
+    if (!connected) throw lastConnectError || new Error("اتصال به سرور بازی برقرار نشد");
     $("livePanel").scrollTop = 0;
     window.scrollTo({ top: 0, behavior: "instant" });
   }
   async function connectBot(roomId, bot) {
-    const ticket = await api("/api/v1/rooms/" + encodeURIComponent(roomId) + "/ticket", {
-      method: "POST",
-      body: "{}"
-    }, bot.accessToken);
-    const botSocket = new WebSocket(ticket.websocketUrl);
-    botSockets.push(botSocket);
+    let lastError = null;
     let lastSeq = -1;
-    await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error("اتصال ربات بیش از حد طول کشید")), 12000);
-      botSocket.addEventListener("open", () => { clearTimeout(timeout); resolve(); }, { once: true });
-      botSocket.addEventListener("error", () => { clearTimeout(timeout); reject(new Error("اتصال ربات برقرار نشد")); }, { once: true });
-      botSocket.addEventListener("close", () => { clearTimeout(timeout); reject(new Error("اتصال ربات پیش از شروع بازی بسته شد")); }, { once: true });
-    });
-    botSocket.addEventListener("message", (event) => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      let candidate = null;
       try {
-        const data = JSON.parse(event.data);
-        if (data.type !== "game_state" || data.currentPlayer !== bot.id || data.seq <= lastSeq) return;
-        lastSeq = data.seq;
-        const action = window.PlayHubGameUI?.botAction(data);
-        if (!action) return;
-        setTimeout(() => {
-          if (botSocket.readyState === WebSocket.OPEN) {
-            botSocket.send(JSON.stringify({
-              type: "action",
-              actionId: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()),
-              action
-            }));
+        const ticket = await api("/api/v1/rooms/" + encodeURIComponent(roomId) + "/ticket", {
+          method: "POST",
+          body: "{}"
+        }, bot.accessToken);
+        if (!ticket.websocketUrl || !ticket.websocketUrl.startsWith("wss://")) {
+          throw new Error("نشانی اتصال امن ربات از سرور دریافت نشد");
+        }
+        candidate = new WebSocket(ticket.websocketUrl);
+        botSockets.push(candidate);
+        // Attach the message handler before waiting for "open": the Durable
+        // Object may send the first game_state as part of the upgrade.
+        candidate.addEventListener("message", (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            if (data.type !== "game_state" || data.currentPlayer !== bot.id || data.seq <= lastSeq) return;
+            lastSeq = data.seq;
+            const action = window.PlayHubGameUI?.botAction(data);
+            if (!action) return;
+            setTimeout(() => {
+              if (candidate.readyState === WebSocket.OPEN) {
+                candidate.send(JSON.stringify({
+                  type: "action",
+                  actionId: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()),
+                  action
+                }));
+              }
+            }, 550);
+          } catch (e) {
+            log("خطای ربات: " + e.message);
           }
-        }, 550);
-      } catch (e) {
-        log("خطای ربات: " + e.message);
+        });
+        await new Promise((resolve, reject) => {
+          let settled = false;
+          const finish = (error) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            error ? reject(error) : resolve();
+          };
+          const timeout = setTimeout(() => finish(new Error("اتصال ربات بیش از حد طول کشید")), 12000);
+          candidate.addEventListener("open", () => finish(), { once: true });
+          candidate.addEventListener("error", () => finish(new Error("اتصال ربات برقرار نشد")), { once: true });
+          candidate.addEventListener("close", () => finish(new Error("اتصال ربات پیش از شروع بسته شد")), { once: true });
+        });
+        candidate.addEventListener("error", () => log("ارتباط ربات با اتاق قطع شد"));
+        return;
+      } catch (error) {
+        lastError = error;
+        if (candidate) {
+          try { candidate.close(); } catch {}
+          botSockets = botSockets.filter((item) => item !== candidate);
+        }
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 450 * (attempt + 1)));
       }
-    });
-    botSocket.addEventListener("error", () => log("ارتباط ربات با اتاق برقرار نشد"));
+    }
+    throw lastError || new Error("اتصال ربات برقرار نشد");
   }
   function leaveRoom() {
     // Leaving the game view is not deleting the room or forgetting it.
