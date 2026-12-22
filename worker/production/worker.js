@@ -3948,15 +3948,16 @@ var worker_default = { async fetch(req, e, ctx) {
     if (p === "/api/v1/admin/overview" && req.method === "GET") {
       const a = await user(req,e); if(!a)return out({error:"Unauthorized"},401); if(a.role!=="admin")return out({error:"Forbidden"},403);
       const db=e.PLAYHUB_DB, activeCutoff=new Date(Date.now()-5*60*1000).toISOString();
-      const [total,recent,playing,rooms,reports,support]=await Promise.all([
+      const [total,guests,recent,playing,rooms,reports,support]=await Promise.all([
         db.prepare("SELECT COUNT(*) n FROM users WHERE provider='telegram'").first(),
+        db.prepare("SELECT COUNT(*) n FROM users WHERE provider='guest'").first(),
         db.prepare("SELECT COUNT(*) n FROM users WHERE provider='telegram' AND last_seen_at>=?").bind(activeCutoff).first(),
         db.prepare("SELECT COUNT(DISTINCT rp.user_id) n FROM room_players rp JOIN rooms r ON r.id=rp.room_id JOIN users u ON u.id=rp.user_id AND u.provider='telegram' WHERE r.status='active'").first(),
         db.prepare("SELECT COUNT(*) n FROM rooms WHERE status='active'").first(),
         db.prepare("SELECT COUNT(*) n FROM player_reports WHERE status IN ('open','reviewing')").first(),
         db.prepare("SELECT COUNT(*) n FROM support_requests WHERE status IN ('open','in_progress')").first()
       ]);
-      return out({stats:{registeredUsers:total?.n||0,activeLastFiveMinutes:recent?.n||0,playersInActiveGames:playing?.n||0,activeRooms:rooms?.n||0,openReports:reports?.n||0,openSupportRequests:support?.n||0},server:{status:"online",database:"connected"}});
+      return out({stats:{registeredUsers:total?.n||0,guestAccounts:guests?.n||0,activeLastFiveMinutes:recent?.n||0,playersInActiveGames:playing?.n||0,activeRooms:rooms?.n||0,openReports:reports?.n||0,openSupportRequests:support?.n||0},server:{status:"online",database:"connected"}});
     }
     if (p === "/api/v1/admin/users" && req.method === "GET") {
       const a=await user(req,e);if(!a)return out({error:"Unauthorized"},401);if(a.role!=="admin")return out({error:"Forbidden"},403);
