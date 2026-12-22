@@ -207,9 +207,12 @@ private fun PlayHubApp() {
 
             val listener = object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
+                    // Request an authoritative snapshot after every connection/reconnection.
+                    // This avoids relying on the first server push arriving after socket assignment.
+                    webSocket.send(JSONObject().put("type", "sync").toString())
                     mainHandler.post {
-                        if (activeRoomId == id && socket === webSocket) {
-                            roomStatus = "اتصال زنده برقرار شد؛ منتظر وضعیت بازی..."
+                        if (activeRoomId == id) {
+                            roomStatus = "اتصال زنده برقرار شد؛ در حال دریافت وضعیت بازی..."
                         }
                     }
                 }
@@ -217,7 +220,7 @@ private fun PlayHubApp() {
                     val data = try { JSONObject(text) } catch (_: Exception) { return }
                     val type = data.optString("type")
                     mainHandler.post {
-                        if (activeRoomId != id || socket !== webSocket) return@post
+                        if (activeRoomId != id || (socket != null && socket !== webSocket)) return@post
                         when (type) {
                             "connected" -> roomStatus = "اتصال زنده برقرار شد"
                             "waiting" -> roomStatus = "در انتظار بازیکن (" + data.optInt("players") + "/" + data.optInt("required") + ")"
@@ -244,7 +247,7 @@ private fun PlayHubApp() {
                 }
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
                     mainHandler.post {
-                        if (socket === webSocket && activeRoomId == id) {
+                        if (activeRoomId == id && (socket == null || socket === webSocket)) {
                             roomStatus = "خطای اتصال: " + (t.message ?: "شبکه در دسترس نیست")
                             socket = null
                             if (!roomRecoveryAttempted && currentUser != null) {
@@ -262,7 +265,7 @@ private fun PlayHubApp() {
                 }
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                     mainHandler.post {
-                        if (socket === webSocket && activeRoomId == id) {
+                        if (activeRoomId == id && (socket == null || socket === webSocket)) {
                             socket = null
                             if (!roomRecoveryAttempted && currentUser != null) {
                                 roomRecoveryAttempted = true
