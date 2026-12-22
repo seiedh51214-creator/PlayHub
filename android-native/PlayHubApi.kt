@@ -161,6 +161,15 @@ object PlayHubApi {
         return openSocket(result.getString("websocketUrl"), listener)
     }
 
+    suspend fun getNotifications(context: Context): JSONObject =
+        execute(context, "$API_PREFIX/notifications", "GET", null, authenticated = true)
+
+    suspend fun markNotificationRead(context: Context, notificationId: String): JSONObject =
+        execute(context, "$API_PREFIX/notifications/read", "POST", JSONObject().put("notificationId", notificationId), authenticated = true)
+
+    suspend fun submitSupportRequest(context: Context, subject: String, body: String): JSONObject =
+        execute(context, "$API_PREFIX/support", "POST", JSONObject().put("subject", subject).put("body", body), authenticated = true)
+
     suspend fun getProgression(context: Context): JSONObject =
         progressionRequest(context, "/api/progression", "GET", null)
 
