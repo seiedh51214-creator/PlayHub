@@ -87,7 +87,7 @@ private val Line = Color(0xFF2C3952)
 private const val CHESS_IMAGE = "https://images.pexels.com/photos/20992933/pexels-photo-20992933.jpeg?cs=srgb&dl=pexels-amadeo-20992933.jpg&fm=jpg"
 private const val UNO_IMAGE = "https://images.pexels.com/photos/9068986/pexels-photo-9068986.jpeg?cs=srgb&dl=pexels-yankrukov-9068986.jpg&fm=jpg"
 
-private enum class AppPage { HOME, GAMES, ROOMS, PROFILE, ROOM }
+private enum class AppPage { HOME, GAMES, ROOMS, PROFILE, ADMIN, ROOM }
 private data class GameInfo(val type: String, val title: String, val subtitle: String, val players: String, val image: String, val accent: Color)
 private data class RoomLine(val user: String, val text: String, val mine: Boolean)
 
@@ -475,11 +475,12 @@ private fun PlayHubApp() {
 
 
 
-    BackHandler(enabled = page == AppPage.ROOM || showLogin || showProfile) {
+    BackHandler(enabled = page == AppPage.ROOM || page == AppPage.ADMIN || showLogin || showProfile) {
         when {
             showLogin -> showLogin = false
             showProfile -> showProfile = false
             page == AppPage.ROOM -> page = previousPage
+            page == AppPage.ADMIN -> page = AppPage.PROFILE
         }
     }
 
@@ -493,6 +494,7 @@ private fun PlayHubApp() {
                     NavigationBarItem(page == AppPage.GAMES, { page = AppPage.GAMES }, icon = { Icon(Icons.Default.Gamepad, null) }, label = { Text("بازی‌ها") })
                     NavigationBarItem(page == AppPage.ROOMS, { page = AppPage.ROOMS }, icon = { Icon(Icons.Default.Groups, null) }, label = { Text("اتاق‌ها") })
                     NavigationBarItem(page == AppPage.PROFILE, { page = AppPage.PROFILE }, icon = { Icon(Icons.Default.Person, null) }, label = { Text("پروفایل") })
+                    if (currentUser?.role == "admin") NavigationBarItem(page == AppPage.ADMIN, { page = AppPage.ADMIN }, icon = { Text("⚙") }, label = { Text("مدیریت") })
                 }
             }
         }
@@ -538,6 +540,7 @@ private fun PlayHubApp() {
                     { showLogin = true },
                     { showProfile = true },
                     { updated -> currentUser = updated },
+                    { if (currentUser?.role == "admin") page = AppPage.ADMIN },
                     {
                         socket?.close(1000, "logout")
                         socket = null
@@ -549,6 +552,7 @@ private fun PlayHubApp() {
                         notify("از حساب خارج شدی.")
                     }
                 )
+                AppPage.ADMIN -> AdminScreen(onBack = { page = AppPage.PROFILE })
                 AppPage.ROOM -> RoomScreen(
                     activeRoomId.orEmpty(), activeGameType, roomStatus, gameState, currentUser?.id.orEmpty(),
                     roomMessages, roomChatText, { roomChatText = it },
@@ -880,6 +884,7 @@ private fun ProfileScreen(
     onLogin: () -> Unit,
     onSocial: () -> Unit,
     onSaved: (PlayHubUser) -> Unit,
+    onAdmin: () -> Unit,
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1109,16 +1114,146 @@ private fun ProfileScreen(
             OutlinedButton(onClick = { showNotifications = true }, modifier = Modifier.fillMaxWidth()) { Text("اعلان‌ها و پیام‌های PlayHub") }
             OutlinedButton(onClick = { showSupport = true }, modifier = Modifier.fillMaxWidth()) { Text("ارسال درخواست پشتیبانی") }
             if (user.role == "admin") {
-                Button(onClick = {
-                    try { uriHandler.openUri("https://seiedh51214-creator.github.io/PlayHub/admin.html") }
-                    catch (_: Exception) { status = "بازکردن پنل مدیریت ناموفق بود." }
-                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
-                    Text("ورود به پنل مدیریت")
+                Button(onClick = onAdmin, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
+                    Text("بازکردن پنل مدیریت داخل اپلیکیشن")
                 }
             }
             OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text("خروج از حساب") }
         }
         Text("عکس فعلاً به‌صورت محلی روی این دستگاه ذخیره می‌شود؛ برای نمایش یکسان در سایت و گوشی‌های دیگر، اتصال ذخیره‌سازی ابری R2 و API تصویر هنوز باید اضافه شود.", color = TextMuted, fontSize = 10.sp, lineHeight = 17.sp)
+    }
+}
+
+@Composable
+private fun AdminScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var overview by remember { mutableStateOf<JSONObject?>(null) }
+    var users by remember { mutableStateOf<JSONArray?>(null) }
+    var query by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("در حال دریافت اطلاعات مدیریت...") }
+    var busy by remember { mutableStateOf(false) }
+    var showComposer by remember { mutableStateOf(false) }
+    var recipientId by remember { mutableStateOf<String?>(null) }
+    var recipientName by remember { mutableStateOf("") }
+    var messageTitle by remember { mutableStateOf("") }
+    var messageBody by remember { mutableStateOf("") }
+
+    suspend fun refresh() {
+        busy = true
+        try {
+            overview = PlayHubApi.getAdminOverview(context)
+            users = PlayHubApi.searchAdminUsers(context, query).optJSONArray("users") ?: JSONArray()
+            status = "اطلاعات پنل به‌روزرسانی شد."
+        } catch (e: Exception) {
+            status = e.message ?: "دریافت اطلاعات مدیریت ناموفق بود."
+        } finally { busy = false }
+    }
+    LaunchedEffect(Unit) { refresh() }
+
+    if (showComposer) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) showComposer = false },
+            containerColor = Panel,
+            title = { Text(if (recipientId == null) "اعلان عمومی" else "پیام به " + recipientName, color = TextMain, fontWeight = FontWeight.Black) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(messageTitle, { messageTitle = it.take(120) }, label = { Text("عنوان پیام") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(messageBody, { messageBody = it.take(2000) }, label = { Text("متن پیام") }, minLines = 4, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                Button(enabled = !busy && messageTitle.isNotBlank() && messageBody.isNotBlank(), onClick = {
+                    scope.launch {
+                        busy = true
+                        try {
+                            PlayHubApi.sendAdminNotification(context, messageTitle.trim(), messageBody.trim(), recipientId)
+                            messageTitle = ""; messageBody = ""; showComposer = false
+                            status = "پیام با موفقیت در صندوق اعلان کاربر ثبت شد."
+                        } catch (e: Exception) { status = e.message ?: "ارسال پیام ناموفق بود." }
+                        finally { busy = false }
+                    }
+                }) { Text(if (busy) "در حال ارسال..." else "ارسال") }
+            },
+            dismissButton = { TextButton(onClick = { showComposer = false }, enabled = !busy) { Text("انصراف") } }
+        )
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text("مدیریت PlayHub", color = TextMain, fontWeight = FontWeight.Black, fontSize = 21.sp)
+                Text("کاربران تأییدشده، پیام‌ها و کنترل حساب‌ها", color = TextMuted, fontSize = 10.sp)
+            }
+            TextButton(onClick = onBack) { Text("بازگشت") }
+        }
+        val stats = overview?.optJSONObject("stats")
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AdminMetric("کاربران تلگرام", stats?.optInt("registeredUsers") ?: 0, Modifier.weight(1f))
+                    AdminMetric("مهمان‌ها", stats?.optInt("guestAccounts") ?: 0, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AdminMetric("بازیکنان فعال", stats?.optInt("playersInActiveGames") ?: 0, Modifier.weight(1f))
+                    AdminMetric("اتاق‌های فعال", stats?.optInt("activeRooms") ?: 0, Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AdminMetric("گزارش‌های باز", stats?.optInt("openReports") ?: 0, Modifier.weight(1f))
+                    AdminMetric("پشتیبانی", stats?.optInt("openSupportRequests") ?: 0, Modifier.weight(1f))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { recipientId = null; recipientName = ""; showComposer = true }, modifier = Modifier.weight(1f)) { Text("اعلان عمومی", fontSize = 11.sp) }
+            OutlinedButton(onClick = { scope.launch { refresh() } }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("به‌روزرسانی", fontSize = 11.sp) }
+        }
+        Text("مدیریت کاربران تأییدشده تلگرام", color = Violet, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        OutlinedTextField(query, { query = it }, label = { Text("جست‌وجو با شناسه یا نام کاربری") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Button(onClick = { scope.launch { refresh() } }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("جست‌وجوی کاربران") }
+        Text(status, color = TextMuted, fontSize = 10.sp)
+        val rows = users ?: JSONArray()
+        if (rows.length() == 0) Text("کاربر تأییدشده‌ای برای نمایش پیدا نشد.", color = TextMuted, fontSize = 11.sp)
+        else (0 until rows.length()).forEach { index ->
+            val item = rows.optJSONObject(index) ?: JSONObject()
+            val id = item.optString("id")
+            val name = item.optString("display_name", "کاربر PlayHub")
+            val moderation = item.optString("moderation_status", "active")
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(name, color = TextMain, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text((if (item.optString("username").isBlank()) "بدون نام کاربری" else "@" + item.optString("username")) + " · تأییدشده با تلگرام", color = Teal, fontSize = 10.sp)
+                    Text("شناسه: $id", color = TextMuted, fontSize = 8.sp)
+                    Text("وضعیت: " + moderation + " · برد: " + item.optInt("wins") + " · بازی: " + item.optInt("games_played"), color = TextMuted, fontSize = 9.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(enabled = !busy && moderation != "restricted", onClick = {
+                            scope.launch { busy = true; try { PlayHubApi.moderateAdminUser(context,id,"restricted","اقدام مدیریتی"); refresh() } catch(e:Exception){status=e.message?:"خطا"} finally{busy=false} }
+                        }, modifier = Modifier.weight(1f)) { Text("محدودسازی", fontSize = 9.sp) }
+                        OutlinedButton(enabled = !busy && moderation != "active", onClick = {
+                            scope.launch { busy = true; try { PlayHubApi.moderateAdminUser(context,id,"active","رفع محدودیت"); refresh() } catch(e:Exception){status=e.message?:"خطا"} finally{busy=false} }
+                        }, modifier = Modifier.weight(1f)) { Text("فعال‌سازی", fontSize = 9.sp) }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(enabled = !busy, onClick = {
+                            recipientId = id; recipientName = name; showComposer = true
+                        }, modifier = Modifier.weight(1f)) { Text("پیام خصوصی", fontSize = 9.sp) }
+                        OutlinedButton(enabled = !busy, onClick = {
+                            scope.launch { busy = true; try { val result=PlayHubApi.revokeAdminUserSessions(context,id); status="نشست‌های لغوشده: "+result.optInt("revokedSessions"); refresh() } catch(e:Exception){status=e.message?:"خطا"} finally{busy=false} }
+                        }, modifier = Modifier.weight(1f)) { Text("خروج از حساب", fontSize = 9.sp) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminMetric(label: String, value: Int, modifier: Modifier = Modifier) {
+    Card(colors = CardDefaults.cardColors(containerColor = PanelSoft), shape = RoundedCornerShape(12.dp), modifier = modifier) {
+        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+            Text(label, color = TextMuted, fontSize = 9.sp)
+            Text(value.toString(), color = TextMain, fontWeight = FontWeight.Black, fontSize = 20.sp)
+        }
     }
 }
 
