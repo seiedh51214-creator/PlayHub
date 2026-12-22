@@ -1191,8 +1191,9 @@ private fun AdminScreen(onBack: () -> Unit) {
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AdminMetric("کاربران تلگرام", stats?.optInt("registeredUsers") ?: 0, Modifier.weight(1f))
+                    AdminMetric("کاربران تأییدشده", stats?.optInt("registeredUsers") ?: 0, Modifier.weight(1f))
                     AdminMetric("مهمان‌ها", stats?.optInt("guestAccounts") ?: 0, Modifier.weight(1f))
+                    AdminMetric("ربات‌های بازی", stats?.optInt("botAccounts") ?: 0, Modifier.weight(1f))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AdminMetric("بازیکنان فعال", stats?.optInt("playersInActiveGames") ?: 0, Modifier.weight(1f))
