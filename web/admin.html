@@ -1,8 +1,22 @@
 <!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101522"><title>پنل مدیریت | PlayHub</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./portal.css"></head>
-<body><div class="page"><header class="topbar"><a class="brand" href="./"><span class="brand-mark">P</span><span>Play<span>Hub</span></span></a><a class="button ghost" href="./">بازگشت به سایت</a></header><main>
-<section class="panel account-panel"><div class="section-heading"><div><span class="eyebrow">مدیریت PlayHub</span><h2>ورود مدیران</h2></div><span class="tag">دسترسی محدود</span></div>
-<p class="hint">پنل مدیریت به نقش ادمین در سمت سرور متصل می‌شود. برای جلوگیری از دسترسی غیرمجاز، ورود با ظاهر صفحه یا رمز ثابت داخل سایت فعال نمی‌شود.</p>
-<div class="admin-lock-state"><span class="admin-lock-symbol">⚙</span><strong>در انتظار ثبت مدیر اصلی</strong><p>پس از مشخص‌شدن حساب PlayHub مدیر اصلی، احراز هویت مدیریتی و دسترسی‌های پنل فعال می‌شوند.</p></div>
-<a class="button ghost button-link" href="./account.html">رفتن به پنل کاربران</a>
-</section></main><footer><span>PlayHub</span><span>پنل مدیریت امن</span></footer></div></body></html>
+<body><div class="page"><header class="topbar"><a class="brand" href="./"><span class="brand-mark">P</span><span>Play<span>Hub</span></span></a><div class="admin-top-actions"><a class="button ghost" href="./account.html">پنل کاربران</a><a class="button ghost" href="./">سایت</a></div></header>
+<main class="admin-main">
+<section id="adminGate" class="panel account-panel"><div class="section-heading"><div><span class="eyebrow">مدیریت PlayHub</span><h2>ورود مدیران</h2></div><span class="tag">دسترسی امن</span></div><p class="hint">برای ورود، ابتدا با حساب تلگرام خود در پنل کاربران وارد شو. دسترسی مدیریت فقط پس از تأیید نقش در سرور فعال می‌شود.</p><div id="gateStatus" class="admin-lock-state"><span class="admin-lock-symbol">⚙</span><strong>در حال بررسی دسترسی</strong><p>هیچ دسترسی مدیریتی از سمت مرورگر تعیین نمی‌شود.</p></div><a class="button primary button-link" href="./account.html">ورود به حساب کاربران</a></section>
+<div id="adminApp" class="hidden">
+<section class="panel admin-welcome"><div><span class="eyebrow">فضای مدیریت</span><h1>داشبورد PlayHub</h1><p class="hint">مدیریت کاربران، پیام‌ها، گزارش‌ها و پشتیبانی</p></div><button id="refreshAll" class="button secondary">به‌روزرسانی</button></section>
+<p id="adminStatus" class="hint admin-status" aria-live="polite"></p>
+<nav class="admin-tabs" aria-label="بخش‌های مدیریت"><button class="active" data-tab="overview">نمای کلی</button><button data-tab="users">کاربران</button><button data-tab="announcements">اعلان‌ها و پیام‌ها</button><button data-tab="reports">گزارش‌ها</button><button data-tab="support">پشتیبانی</button></nav>
+<section id="tab-overview" class="admin-tab">
+<div id="stats" class="admin-stats"></div>
+<div class="panel admin-server"><div><strong>وضعیت سرویس</strong><p id="serverState" class="hint">در حال بررسی...</p></div><span id="serverBadge" class="tag">...</span></div>
+</section>
+<section id="tab-users" class="admin-tab hidden">
+<div class="panel"><div class="admin-section-head"><div><h2>مدیریت بازیکنان</h2><p class="hint">جست‌وجو بر اساس شناسه، نام نمایشی یا نام کاربری</p></div><button id="loadUsers" class="button secondary">بارگذاری</button></div><div class="admin-search"><input id="userSearch" placeholder="جست‌وجوی بازیکن..."><button id="searchUsers" class="button primary">جست‌وجو</button></div><div id="usersList" class="admin-list"></div></div>
+</section>
+<section id="tab-announcements" class="admin-tab hidden">
+<div class="panel"><div class="admin-section-head"><div><h2>ارسال اعلان یا پیام</h2><p class="hint">پیام عمومی برای همه یا پیام خصوصی برای یک حساب مشخص</p></div></div><form id="announcementForm" class="admin-form"><label>عنوان<input id="noticeTitle" maxlength="120" required placeholder="عنوان پیام"></label><label>متن پیام<textarea id="noticeBody" maxlength="2000" rows="4" required placeholder="متن اعلان یا پیام خصوصی"></textarea></label><label>شناسه کاربر برای پیام خصوصی <span class="hint">(برای اعلان عمومی خالی بگذار)</span><input id="noticeRecipient" placeholder="شناسه حساب کاربر"></label><button class="button primary" type="submit">ارسال پیام</button></form></div>
+</section>
+<section id="tab-reports" class="admin-tab hidden"><div class="panel"><div class="admin-section-head"><div><h2>گزارش‌های بازیکنان</h2><p class="hint">بررسی گزارش‌ها و ثبت نتیجه رسیدگی</p></div><button id="loadReports" class="button secondary">بارگذاری</button></div><div id="reportsList" class="admin-list"></div></div></section>
+<section id="tab-support" class="admin-tab hidden"><div class="panel"><div class="admin-section-head"><div><h2>درخواست‌های پشتیبانی</h2><p class="hint">پاسخ به درخواست‌ها و تغییر وضعیت</p></div><button id="loadSupport" class="button secondary">بارگذاری</button></div><div id="supportList" class="admin-list"></div></div></section>
+</div></main><footer><span>PlayHub</span><span>پنل مدیریت</span></footer></div><script src="./admin.js"></script></body></html>
