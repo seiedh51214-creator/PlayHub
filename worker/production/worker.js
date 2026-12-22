@@ -4271,13 +4271,13 @@ var RoomDurableObject = class {
     if (game.kind === "uno") {
       const g = game.state, hand = g.hands[userId] || [];
       const opponents = g.players.filter((id) => id !== userId).map((id) => ({ id, count: g.hands[id]?.length || 0 }));
-      ws.send(JSON.stringify({ type: "game_state", gameType: "uno", seq: game.seq, players: g.players, currentPlayer: g.players[g.current], direction: g.direction, color: g.color, topCard: g.discard.at(-1), hand, opponents, pending: g.pending, unoPending: g.unoPending, winner: g.winner, drawn: g.drawn, legalMoves: unoLegalMovesV2(g, userId) }));
+      ws.send(JSON.stringify({ type: "game_state", gameType: "uno", seq: game.seq, players: g.players, currentPlayer: g.players[g.current], direction: g.direction, color: g.color, topCard: g.discard.at(-1), hand, opponents, pending: g.pending, unoPending: g.unoPending, winner: g.winner, finished: Boolean(game.finished), drawn: g.drawn, legalMoves: unoLegalMovesV2(g, userId) }));
       return;
     }
     if (game.kind === "chess") {
       const session = restoreChessGame(game.state), turn = session.game.turn();
       const currentPlayer = game.players[turn === "w" ? 0 : 1];
-      ws.send(JSON.stringify({ type: "game_state", gameType: "chess", seq: game.seq, players: game.players, currentPlayer, fen: session.game.fen(), turn, legalMoves: session.game.moves({ verbose: true }), snapshot: session.snapshot(), winner: game.winner || null }));
+      ws.send(JSON.stringify({ type: "game_state", gameType: "chess", seq: game.seq, players: game.players, currentPlayer, fen: session.game.fen(), turn, legalMoves: session.game.moves({ verbose: true }), snapshot: session.snapshot(), winner: game.winner || null, finished: Boolean(game.finished) }));
     }
   }
   broadcastState(game) {
