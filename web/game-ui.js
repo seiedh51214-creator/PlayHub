@@ -248,11 +248,31 @@
     }
   }
 
+  let lastRender = null;
   function render(state, userId, send) {
     if (!state || !$("gameBoard")) return;
-    if (window.PlayHub3D?.render(state, userId, send)) return;
-    if (state.gameType === "uno") renderUno(state, userId, send);
-    else if (state.gameType === "chess") renderChess(state, userId, send);
+    lastRender = { state, userId, send };
+    const root = $("gameBoard");
+    const mode = localStorage.getItem("playhub_game_view") || "2d";
+    let rendered3d = false;
+    if (mode === "3d" && window.PlayHub3D?.render) {
+      rendered3d = window.PlayHub3D.render(state, userId, send) === true;
+    }
+    if (!rendered3d) {
+      if (state.gameType === "uno") renderUno(state, userId, send);
+      else if (state.gameType === "chess") renderChess(state, userId, send);
+    }
+    const bar = node("div", "game-view-switch");
+    const label = node("span", "game-muted", "نمای بازی");
+    const two = node("button", "button small " + (mode === "2d" ? "primary" : "secondary"), "۲ بعدی");
+    const three = node("button", "button small " + (mode === "3d" ? "primary" : "secondary"), "۳ بعدی");
+    two.type = three.type = "button";
+    two.setAttribute("aria-pressed", String(mode === "2d"));
+    three.setAttribute("aria-pressed", String(mode === "3d"));
+    two.addEventListener("click", () => { localStorage.setItem("playhub_game_view", "2d"); render(lastRender.state, lastRender.userId, lastRender.send); });
+    three.addEventListener("click", () => { localStorage.setItem("playhub_game_view", "3d"); render(lastRender.state, lastRender.userId, lastRender.send); });
+    bar.append(label, two, three);
+    root.prepend(bar);
   }
 
   function botAction(state) {
