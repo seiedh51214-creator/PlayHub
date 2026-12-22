@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 root = Path("extracted/PlayHub-Native-Android")
 activity = root / "app/src/main/java/com/playhub/games/MainActivity.kt"
@@ -10,13 +11,6 @@ token_source = Path("android-native/SecureTokenStore.kt")
 text = activity.read_text(encoding="utf-8")
 
 # Always request an authoritative room snapshot after opening or reconnecting a WebSocket.
-old_open = """                override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
-                    mainHandler.post {
-                        if (activeRoomId == id && socket === webSocket) {
-                            roomStatus = "اتصال زنده برقرار شد؛ منتظر وضعیت بازی..."
-                        }
-                    }
-                }"""
 new_open = """                override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
                     webSocket.send(JSONObject().put("type", "sync").toString())
                     mainHandler.post {
@@ -25,8 +19,24 @@ new_open = """                override fun onOpen(webSocket: WebSocket, response
                         }
                     }
                 }"""
-if old_open not in text:
-    raise SystemExit("WebSocket onOpen anchor not found in Android source.")
+text, open_count = re.subn(
+    r"                override fun onOpen\\(webSocket: WebSocket, response: okhttp3.Response\\) \\{.*?\\n                \\}",
+    lambda _: new_open,
+    text,
+    count=1,
+    flags=re.S,
+)
+if open_count != 1:
+    raise SystemExit("WebSocket onOpen method not found in Android source.")
+old_guard = "                        if (activeRoomId != id || socket !== webSocket) return@post"
+if old_guard not in text:
+    raise SystemExit("WebSocket message guard not found in Android source.")
+text = text.replace(old_guard, "                        if (activeRoomId != id || (socket != null && socket !== webSocket)) return@post")
+old_failure = "                        if (socket === webSocket && activeRoomId == id) {"
+if text.count(old_failure) < 2:
+    raise SystemExit("WebSocket failure/close guards not found.")
+text = text.replace(old_failure, "                        if (activeRoomId == id && (socket == null || socket === webSocket)) {")
+
 text = text.replace(old_open, new_open)
 old_guard = "                        if (activeRoomId != id || socket !== webSocket) return@post"
 if old_guard not in text:
