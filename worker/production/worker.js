@@ -3948,22 +3948,23 @@ var worker_default = { async fetch(req, e, ctx) {
     if (p === "/api/v1/admin/overview" && req.method === "GET") {
       const a = await user(req,e); if(!a)return out({error:"Unauthorized"},401); if(a.role!=="admin")return out({error:"Forbidden"},403);
       const db=e.PLAYHUB_DB, activeCutoff=new Date(Date.now()-5*60*1000).toISOString();
-      const [total,guests,recent,playing,rooms,reports,support]=await Promise.all([
-        db.prepare("SELECT COUNT(*) n FROM users WHERE provider='telegram'").first(),
+      const [total,guests,bots,recent,playing,rooms,reports,support]=await Promise.all([
+        db.prepare("SELECT COUNT(*) n FROM users WHERE provider='telegram' AND phone_hash IS NOT NULL AND phone_hash<>''").first(),
         db.prepare("SELECT COUNT(*) n FROM users WHERE provider='guest'").first(),
-        db.prepare("SELECT COUNT(*) n FROM users WHERE provider='telegram' AND last_seen_at>=?").bind(activeCutoff).first(),
-        db.prepare("SELECT COUNT(DISTINCT rp.user_id) n FROM room_players rp JOIN rooms r ON r.id=rp.room_id JOIN users u ON u.id=rp.user_id AND u.provider='telegram' WHERE r.status='active'").first(),
+        db.prepare("SELECT COUNT(*) n FROM users WHERE provider='bot'").first(),
+        db.prepare("SELECT COUNT(*) n FROM users WHERE provider='telegram' AND phone_hash IS NOT NULL AND phone_hash<>'' AND last_seen_at>=?").bind(activeCutoff).first(),
+        db.prepare("SELECT COUNT(DISTINCT rp.user_id) n FROM room_players rp JOIN rooms r ON r.id=rp.room_id JOIN users u ON u.id=rp.user_id AND u.provider='telegram' AND u.phone_hash IS NOT NULL AND u.phone_hash<>'' WHERE r.status='active'").first(),
         db.prepare("SELECT COUNT(*) n FROM rooms WHERE status='active'").first(),
         db.prepare("SELECT COUNT(*) n FROM player_reports WHERE status IN ('open','reviewing')").first(),
         db.prepare("SELECT COUNT(*) n FROM support_requests WHERE status IN ('open','in_progress')").first()
       ]);
-      return out({stats:{registeredUsers:total?.n||0,guestAccounts:guests?.n||0,activeLastFiveMinutes:recent?.n||0,playersInActiveGames:playing?.n||0,activeRooms:rooms?.n||0,openReports:reports?.n||0,openSupportRequests:support?.n||0},server:{status:"online",database:"connected"}});
+      return out({stats:{registeredUsers:total?.n||0,guestAccounts:guests?.n||0,botAccounts:bots?.n||0,activeLastFiveMinutes:recent?.n||0,playersInActiveGames:playing?.n||0,activeRooms:rooms?.n||0,openReports:reports?.n||0,openSupportRequests:support?.n||0},server:{status:"online",database:"connected"}});
     }
     if (p === "/api/v1/admin/users" && req.method === "GET") {
       const a=await user(req,e);if(!a)return out({error:"Unauthorized"},401);if(a.role!=="admin")return out({error:"Forbidden"},403);
       const search=(new URL(req.url).searchParams.get("q")||"").trim().slice(0,80),limit=Math.min(50,Math.max(1,Number(new URL(req.url).searchParams.get("limit")||25))),offset=Math.min(5000,Math.max(0,Number(new URL(req.url).searchParams.get("offset")||0)));
       const like="%"+search+"%", normalizedPhone=phNormalizeRequestedIranPhone(search), phoneHash=normalizedPhone?await phHmac("phone:"+normalizedPhone,e.PHONE_HASH_SECRET):"";
-      const rows=await e.PLAYHUB_DB.prepare("SELECT u.id,u.provider,u.username,p.display_name,u.role,u.moderation_status,u.moderation_reason,u.created_at,u.last_seen_at,COALESCE(pp.xp,0) xp,COALESCE(pp.games_played,0) games_played,COALESCE(pp.wins,0) wins FROM users u LEFT JOIN profiles p ON p.user_id=u.id LEFT JOIN player_progress pp ON pp.user_id=u.id WHERE u.provider='telegram' AND (?='' OR u.id LIKE ? OR COALESCE(u.username,'') LIKE ? OR COALESCE(p.display_name,'') LIKE ? OR u.phone_hash=?) ORDER BY u.created_at DESC LIMIT ? OFFSET ?").bind(search,like,like,like,phoneHash,limit,offset).all();
+      const rows=await e.PLAYHUB_DB.prepare("SELECT u.id,u.provider,u.username,p.display_name,u.role,u.moderation_status,u.moderation_reason,u.created_at,u.last_seen_at,COALESCE(pp.xp,0) xp,COALESCE(pp.games_played,0) games_played,COALESCE(pp.wins,0) wins FROM users u LEFT JOIN profiles p ON p.user_id=u.id LEFT JOIN player_progress pp ON pp.user_id=u.id WHERE u.provider='telegram' AND u.phone_hash IS NOT NULL AND u.phone_hash<>'' AND (?='' OR u.id LIKE ? OR COALESCE(u.username,'') LIKE ? OR COALESCE(p.display_name,'') LIKE ? OR u.phone_hash=?) ORDER BY u.created_at DESC LIMIT ? OFFSET ?").bind(search,like,like,like,phoneHash,limit,offset).all();
       const count=await e.PLAYHUB_DB.prepare("SELECT COUNT(*) n FROM users u LEFT JOIN profiles p ON p.user_id=u.id WHERE u.provider='telegram' AND (?='' OR u.id LIKE ? OR COALESCE(u.username,'') LIKE ? OR COALESCE(p.display_name,'') LIKE ? OR u.phone_hash=?)").bind(search,like,like,like,phoneHash).first();
       return out({users:rows.results||[],total:count?.n||0,limit,offset});
     }
