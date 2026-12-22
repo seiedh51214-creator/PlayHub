@@ -435,10 +435,10 @@ private fun PlayHubApp() {
         }
     }
 
-    LaunchedEffect(activeRoomId, gameState?.optString("winner"), currentUser) {
+    LaunchedEffect(activeRoomId, gameState?.optBoolean("finished"), currentUser) {
         val id = activeRoomId
-        val winner = gameState?.optString("winner").orEmpty()
-        if (id != null && winner.isNotBlank() && currentUser != null && rewardClaimedRoom != id) {
+        val finished = gameState?.optBoolean("finished") == true
+        if (id != null && finished && currentUser != null && rewardClaimedRoom != id) {
             rewardClaimedRoom = id
             try {
                 delay(350)
