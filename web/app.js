@@ -529,10 +529,20 @@
     setRoomActionBusy(true);
     try {
       closeSockets();
-      const data = await api("/api/v1/rooms/" + encodeURIComponent(id) + "/join", {
-        method: "POST",
-        body: "{}"
-      });
+      let data;
+      try {
+        data = await api("/api/v1/rooms/" + encodeURIComponent(id) + "/join", {
+          method: "POST",
+          body: "{}"
+        });
+      } catch (joinError) {
+        // The current Worker only permits a fresh join while a room is waiting.
+        // Existing members can still request a WebSocket ticket for an active room.
+        const saved = readMyGames().find(x => x.id === id);
+        if (joinError.status !== 404 || !saved?.gameType) throw joinError;
+        await connectRoom(id, saved.gameType);
+        return;
+      }
       const gameType = data.room.gameType || data.room.game_type;
       saveMyGame(data.room.id, gameType, readMyGames().find(x => x.id === data.room.id)?.visibility || "public");
       await connectRoom(data.room.id, gameType);
