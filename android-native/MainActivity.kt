@@ -413,7 +413,7 @@ private fun PlayHubApp() {
             // Keep only the two game engines currently supported by the backend.
         }
         val appPrefs = context.getSharedPreferences("playhub_app_state", android.content.Context.MODE_PRIVATE)
-        val authSchema = "2026.12.21.2"
+        val authSchema = "2026.12.22.1"
         if (appPrefs.getString("auth_schema_version", null) != authSchema) {
             PlayHubApi.clearSession(context)
             appPrefs.edit().putString("auth_schema_version", authSchema).apply()
