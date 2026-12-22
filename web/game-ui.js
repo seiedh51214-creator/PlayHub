@@ -253,6 +253,9 @@
     if (!state || !$("gameBoard")) return;
     lastRender = { state, userId, send };
     const root = $("gameBoard");
+    // A live state can arrive many times per second. Remove the previous
+    // selector before rendering so it never stacks or pushes the board down.
+    root.querySelectorAll(":scope > .game-view-switch").forEach((el) => el.remove());
     const mode = localStorage.getItem("playhub_game_view") || "2d";
     let rendered3d = false;
     if (mode === "3d" && window.PlayHub3D?.render) {
