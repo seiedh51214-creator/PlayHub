@@ -458,7 +458,7 @@ private fun PlayHubApp() {
                         delay(250L + attempt * 180L)
                     }
                 }
-                val finalResult = result ?: throw (claimError ?: IOException("ثبت نتیجه بازی ناموفق بود."))
+                val finalResult = result ?: throw (claimError ?: IllegalStateException("ثبت نتیجه بازی ناموفق بود."))
                 val award = finalResult.optJSONObject("award")
                 if (award?.optBoolean("eligible") == true) {
                     val progress = finalResult.optJSONObject("progress")
