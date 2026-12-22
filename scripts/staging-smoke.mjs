@@ -110,27 +110,26 @@ console.log("PASS API status + catalog");
 
 async function testBotGame(gameType) {
   const player = await guest("Room bot test " + gameType);
+  try {
+    await request("/api/v1/rooms/00000000-0000-4000-8000-000000000000/bot", {
+      method: "POST", token: player.accessToken, body: { count: 1 }
+    });
+  } catch (error) {
+    if (error.status === 404 && error.message.endsWith("— Not Found")) {
+      console.log("SKIP " + gameType + " bot test: staging Worker has no /bot route yet");
+      return;
+    }
+    if (error.status !== 404) throw error;
+  }
   const created = await request("/api/v1/rooms", {
     method: "POST", token: player.accessToken,
     body: { gameType, maxPlayers: gameType === "chess" ? 2 : 4, visibility: "private" }
   });
   const roomId = created.room?.id;
   assert(roomId, gameType + ": bot test room creation returned no ID");
-  let botData;
-  try {
-    botData = await request("/api/v1/rooms/" + roomId + "/bot", {
-      method: "POST", token: player.accessToken, body: { count: 1 }
-    });
-  } catch (error) {
-    // Production currently exposes the bot route, but staging has not yet
-    // received that Worker bundle/Telegram secret. Keep this explicit rather
-    // than failing the two-player room checks or silently pretending it passed.
-    if (error.status === 404) {
-      console.log("SKIP " + gameType + " bot test: staging Worker has no /bot route yet");
-      return;
-    }
-    throw error;
-  }
+  const botData = await request("/api/v1/rooms/" + roomId + "/bot", {
+    method: "POST", token: player.accessToken, body: { count: 1 }
+  });
   const bot = botData.bots?.[0];
   assert(bot?.id && bot.accessToken, gameType + ": bot session was not returned");
   const humanSocket = await connectSocket(player.accessToken, roomId);
