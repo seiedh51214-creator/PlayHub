@@ -373,3 +373,7 @@ body{background-color:var(--surface-0);background-image:radial-gradient(ellipse 
 .game-view-switch{position:sticky;top:8px;z-index:8;display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:0 0 12px;padding:8px 10px;border:1px solid #8294c044;border-radius:14px;background:#111a30ee;backdrop-filter:blur(12px)}
 .game-view-switch .game-muted{margin-inline-end:auto;font-size:.85rem}
 .game-view-switch button{min-width:74px}
+
+.ph3d-controls{position:relative;z-index:2;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:14px;margin-top:8px;border-radius:16px;background:#111a30;border:1px solid #8795bd44}
+.ph3d-info{flex-basis:100%;text-align:center;color:#a9f1e3;font-weight:700;padding:4px}
+.ph3d-stage{overflow:visible}
