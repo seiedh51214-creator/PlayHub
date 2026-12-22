@@ -131,6 +131,19 @@ export function normalizeRequestedIranPhone(value) {
   return /^\+989\d{9}$/.test(normalized) ? normalized : null;
 }
 
+
+// The administrator phone is stored as a Cloudflare Worker secret and is never
+// accepted from request payloads. Compare keyed fingerprints, not raw numbers.
+export async function verifiedAccountRole(phoneHash, env) {
+  const adminPhone = normalizeRequestedIranPhone(env.PLAYHUB_ADMIN_PHONE);
+  if (!adminPhone) return "user";
+  const phoneSecret = env.PHONE_HASH_SECRET;
+  if (typeof phoneSecret !== "string" || phoneSecret.length < 32) {
+    throw new Error("phone_hash_secret_missing_or_weak");
+  }
+  const adminHash = await hmacLoginCode("phone:" + adminPhone, phoneSecret);
+  return constantTimeEqual(phoneHash, adminHash) ? "admin" : "user";
+}
 async function telegramRequestBotLink(env, payload) {
   if (!env.TELEGRAM_BOT_TOKEN) throw new Error("telegram_bot_token_missing");
   const response = await fetch("https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/getMe");
@@ -280,6 +293,7 @@ export async function verifyTelegramLoginCode({ code, clientIp }, env, now = Dat
   const accessToken = bytesToBase64Url(tokenBytes);
   const tokenHash = await sha256Hex(accessToken);
   const expiresAt = nowSeconds + SESSION_TTL_SECONDS;
+  const role = await verifiedAccountRole(challenge.phone_hash, env);
   // Unique marker prevents two concurrent submissions from both treating the same challenge as consumed.
   const markerBytes = new Uint32Array(1);
   crypto.getRandomValues(markerBytes);
@@ -292,16 +306,17 @@ export async function verifyTelegramLoginCode({ code, clientIp }, env, now = Dat
     `).bind(consumedMarker, challenge.id, codeHash, nowSeconds),
     db.prepare(`
       INSERT INTO users
-        (id, provider, provider_user_id, created_at, last_seen_at, phone_hash, telegram_user_id)
-      SELECT ?, 'telegram', ?, ?, ?, ?, ? WHERE changes() = 1
+        (id, provider, provider_user_id, created_at, last_seen_at, phone_hash, telegram_user_id, role)
+      SELECT ?, 'telegram', ?, ?, ?, ?, ?, ? WHERE changes() = 1
       ON CONFLICT(provider, provider_user_id) DO UPDATE SET
         last_seen_at = excluded.last_seen_at,
         phone_hash = excluded.phone_hash,
-        telegram_user_id = excluded.telegram_user_id
+        telegram_user_id = excluded.telegram_user_id,
+        role = CASE WHEN excluded.role = 'admin' THEN 'admin' ELSE users.role END
     `).bind(
       crypto.randomUUID(), challenge.telegram_user_id,
       new Date(now).toISOString(), new Date(now).toISOString(),
-      challenge.phone_hash, challenge.telegram_user_id,
+      challenge.phone_hash, challenge.telegram_user_id, role,
     ),
     db.prepare(`
       INSERT INTO profiles (user_id, display_name, locale, created_at, updated_at)
@@ -335,7 +350,7 @@ export async function verifyTelegramLoginCode({ code, clientIp }, env, now = Dat
   }
 
   const user = await db.prepare(`
-    SELECT users.id, profiles.display_name
+    SELECT users.id, users.role, profiles.display_name
     FROM users LEFT JOIN profiles ON profiles.user_id = users.id
     WHERE users.provider = 'telegram' AND users.provider_user_id = ?
     LIMIT 1
@@ -345,7 +360,7 @@ export async function verifyTelegramLoginCode({ code, clientIp }, env, now = Dat
     ok: true,
     accessToken,
     expiresIn: SESSION_TTL_SECONDS,
-    user: { id: user.id, displayName: user.display_name || "کاربر PlayHub", provider: "telegram" },
+    user: { id: user.id, displayName: user.display_name || "کاربر PlayHub", provider: "telegram", role: user.role || "user" },
   };
 }
 
