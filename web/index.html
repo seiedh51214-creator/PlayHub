@@ -4,131 +4,65 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101522">
-  <meta name="description" content="PlayHub؛ بازی آنلاین با دوستان">
-  <title>PlayHub | بازی آنلاین</title>
+  <meta name="description" content="PlayHub؛ خانه بازی‌های آنلاین اندروید">
+  <title>PlayHub | خانه بازی</title>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./portal.css">
 </head>
 <body>
   <div class="page">
     <header class="topbar">
-      <a class="brand" href="./" aria-label="پلی‌هاب"><span class="brand-mark">P</span><span>Play<span>Hub</span></span></a>
-      <div class="topbar-actions"><div class="connection"><i id="apiDot"></i><span id="apiStatus">در حال بررسی سرور...</span></div><button id="profileMenuBtn" class="profile-menu-btn hidden" aria-label="پروفایل و دوستان" title="پروفایل و دوستان"><span id="profileAvatar">P</span><span class="profile-menu-copy"><b id="headerDisplayName">پروفایل</b><small id="headerUsername">@username</small></span><span class="menu-chevron">⌄</span></button></div>
+      <a class="brand" href="./" aria-label="PlayHub"><span class="brand-mark">P</span><span>Play<span>Hub</span></span></a>
+      <nav class="portal-nav" aria-label="منوی اصلی">
+        <a href="#games">بازی‌ها</a><a href="#download">دانلود</a><a href="#support">پشتیبانی</a>
+      </nav>
+      <div class="topbar-actions"><a class="button secondary portal-nav-cta" href="./account.html">پنل کاربران</a></div>
     </header>
     <main>
-      <section class="hero">
+      <section class="hero portal-hero">
         <div class="hero-copy">
-          <span class="eyebrow">دنیای بازی‌های آنلاین</span>
-          <h1>بازی خوب،<br><em>با آدم‌های خوب.</em></h1>
-          <p>اتاق بساز، دوستت را دعوت کن یا وارد یک اتاق عمومی شو.</p>
+          <span class="eyebrow">خانه رسمی PlayHub</span>
+          <h1>بازی‌ها در اپلیکیشن،<br><em>همراهی در همه‌جا.</em></h1>
+          <p>برای تجربه شطرنج و اونو، اپلیکیشن PlayHub را نصب کن. این وب‌سایت مرجع دانلود، حساب کاربری و پشتیبانی است.</p>
+          <div class="portal-actions"><a class="button primary" href="#download">دریافت اپلیکیشن</a><a class="button ghost" href="./account.html">ورود به پنل کاربران</a></div>
         </div>
         <div class="hero-art" aria-hidden="true"><img class="hero-photo hero-photo-main" src="./assets/playhub-hero.svg" alt="" loading="eager" decoding="async"></div>
       </section>
 
-      <section class="panel account-panel">
-        <div class="section-heading"><div><span class="eyebrow">حساب کاربری</span><h2>ورود به PlayHub</h2></div><span class="tag">ورود تلگرام</span></div>
-        <div class="account-row">
-          <label class="field grow"><span>شماره موبایل ایران</span><input id="loginPhone" inputmode="tel" autocomplete="tel" maxlength="16" placeholder="09940946359"></label>
-          <button id="requestCodeBtn" class="button primary">دریافت کد ورود</button>
-          <a id="telegramBotLink" class="button secondary button-link" href="#" target="_blank" rel="noopener" aria-disabled="true">ورود به ربات تلگرام</a>
-        </div>
-        <div class="account-row">
-          <label class="field grow"><span>کد ۸ رقمی تلگرام</span><input id="loginCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="کد دریافتی از ربات"></label>
-          <button id="loginBtn" class="button secondary">تأیید کد و ورود</button>
-        </div>
-        <p id="accountStatus" class="hint">ابتدا شماره موبایل خود را وارد کن و «دریافت کد ورود» را بزن. سپس وارد ربات PlayHub شو و شماره‌ات را تأیید کن تا کد برایت ارسال شود. پیامک لازم نیست.</p>
-      </section>
-
-      <section class="game-grid">
-        <article class="game-card uno-game-card">
-          <div class="game-icon image-icon"><img src="./assets/uno-table.svg" alt="دوستان در حال بازی گروهی" loading="lazy" decoding="async"></div><div><span class="eyebrow">۲ تا ۴ بازیکن</span><h3>اونو</h3><p>یک اتاق بساز و دوستانت را دعوت کن.</p></div>
-          <div class="game-buttons"><button class="button light create-game" data-game="uno">اتاق عمومی</button><button class="button light create-private" data-game="uno">اتاق خصوصی برای دوست</button><button class="button light create-bot" data-game="uno">بازی با ربات</button></div>
-        </article>
-        <article class="game-card chess-card">
-          <div class="game-icon chess-icon image-icon"><img src="./assets/chess-table.svg" alt="مهره‌های شطرنج روی صفحه" loading="lazy" decoding="async"></div><div><span class="eyebrow">۲ بازیکن</span><h3>شطرنج</h3><p>برای یک مسابقه آنلاین آماده شو.</p></div>
-          <div class="game-buttons"><button class="button light create-game" data-game="chess">اتاق عمومی</button><button class="button light create-private" data-game="chess">اتاق خصوصی برای دوست</button><button class="button light create-bot" data-game="chess">بازی با ربات</button></div>
-        </article>
-      </section>
-
-      <section id="myGamesPanel" class="panel my-games-panel hidden">
-        <div class="section-heading"><div><span class="eyebrow">بازی‌های ذخیره‌شده</span><h2>بازی‌های در حال انجام من</h2></div><button id="refreshMyGamesBtn" class="button ghost">به‌روزرسانی</button></div>
-        <div id="myGamesList" class="rooms-list"><div class="empty">هنوز بازی فعالی ثبت نشده است.</div></div>
-      </section>
-      <section class="panel rooms-panel">
-        <div class="section-heading"><div><span class="eyebrow">بازی را شروع کن</span><h2>اتاق‌های عمومی</h2></div><button id="refreshBtn" class="button ghost">به‌روزرسانی</button></div>
-        <div id="roomsList" class="rooms-list"><div class="empty">برای دیدن اتاق‌ها ابتدا با تلگرام وارد PlayHub شو.</div></div>
-        <div class="join-row">
-          <label class="field grow"><span>شناسه اتاق خصوصی</span><input id="roomId" placeholder="شناسه اتاق را وارد کن"></label>
-          <button id="joinBtn" class="button secondary">پیوستن</button>
+      <section id="games" class="portal-section">
+        <div class="section-heading"><div><span class="eyebrow">تجربه بازی در اندروید</span><h2>بازی‌های PlayHub</h2></div><span class="tag">نسخه در حال توسعه</span></div>
+        <div class="game-grid">
+          <article class="game-card uno-game-card portal-game-card">
+            <div class="game-icon image-icon"><img src="./assets/uno-table.svg" alt="اونو" loading="lazy" decoding="async"></div>
+            <div><span class="eyebrow">۲ تا ۴ بازیکن</span><h3>اونو</h3><p>بازی کارتی آنلاین با دوستان یا ربات.</p></div>
+            <ul><li>اتاق‌های عمومی و خصوصی</li><li>حالت دوبعدی و سه‌بعدی</li><li>دعوت دوستان و بازی آنلاین</li></ul>
+          </article>
+          <article class="game-card chess-card portal-game-card">
+            <div class="game-icon chess-icon image-icon"><img src="./assets/chess-table.svg" alt="شطرنج" loading="lazy" decoding="async"></div>
+            <div><span class="eyebrow">۲ بازیکن</span><h3>شطرنج</h3><p>رقابت فکری با کنترل دقیق حرکت‌ها.</p></div>
+            <ul><li>نمایش حرکت‌های مجاز</li><li>حالت دوبعدی و سه‌بعدی</li><li>بازی با دوست یا ربات</li></ul>
+          </article>
         </div>
       </section>
 
-      <section id="livePanel" class="panel live-panel game-screen hidden">
-        <div class="section-heading game-screen-heading"><div><span class="eyebrow">اتصال زنده</span><h2 id="liveTitle">اتاق بازی</h2><span id="liveStatus" class="tag">در انتظار</span></div><div class="game-nav-actions"><button id="backHomeBtn" class="button ghost">← بازگشت به خانه</button><button id="leaveBtn" class="button ghost">قطع اتصال</button></div></div>
-        <div class="room-code"><span>شناسه اتاق</span><code id="liveRoomId"></code><button id="copyRoomBtn" class="button ghost small">کپی</button></div>
-        <div id="gameBoard" class="game-board" aria-live="polite"></div>
-        <pre id="liveLog" class="live-log" aria-live="polite">در حال اتصال...</pre>
-        <section class="room-chat" aria-label="گفتگوی اتاق">
-          <div class="section-heading"><div><span class="eyebrow">گفتگوی بازیکنان</span><h3>چت بازی</h3></div><span class="tag">زنده</span></div>
-          <div id="roomChatMessages" class="room-chat-messages" aria-live="polite"><div class="empty">پیام‌های این بازی اینجا نمایش داده می‌شوند.</div></div>
-          <div class="room-reactions" aria-label="واکنش سریع">
-            <button type="button" class="reaction-button" data-emoji="👍" aria-label="پسندیدم">👍</button><button type="button" class="reaction-button" data-emoji="❤️" aria-label="عالی">❤️</button><button type="button" class="reaction-button" data-emoji="😂" aria-label="خنده">😂</button><button type="button" class="reaction-button" data-emoji="😮" aria-label="تعجب">😮</button><button type="button" class="reaction-button" data-emoji="👏" aria-label="آفرین">👏</button>
-          </div>
-          <form id="roomChatForm" class="room-chat-compose"><input id="roomChatInput" maxlength="500" autocomplete="off" placeholder="پیام بنویس..." aria-label="متن پیام"><button id="roomChatSendBtn" class="button secondary" type="submit">ارسال</button></form>
-        </section>
-        <p class="hint">با بازگشت به خانه، اتصال بازی قطع نمی‌شود. برای خروج کامل از اتاق از «پایان بازی» استفاده کن.</p>
-      </section>
-      <section class="panel download-panel">
-        <div class="section-heading">
-          <div><span class="eyebrow">اپلیکیشن اندروید</span><h2>PlayHub روی گوشی تو</h2></div>
-          <span class="tag">نسخه آزمایشی</span>
+      <section id="download" class="panel portal-download">
+        <div class="download-copy"><span class="eyebrow">اپلیکیشن اندروید</span><h2>PlayHub را نصب کن</h2><p class="hint">تمام مسابقه‌ها داخل اپلیکیشن اجرا می‌شوند. نسخه جدید را از صفحه انتشار رسمی دریافت کن.</p>
+          <div class="portal-actions"><a class="button primary" href="https://github.com/seiedh51214-creator/PlayHub/releases/latest/download/PlayHub.apk">دانلود اپلیکیشن (APK)</a><a class="button ghost" href="https://github.com/seiedh51214-creator/PlayHub/releases">مشاهده نسخه‌ها</a></div>
         </div>
-        <p class="hint">نسخه اندروید PlayHub با ورود شماره موبایل و کد یک‌بارمصرف ربات تلگرام آماده دریافت است.</p>
-        <a class="button primary button-link" href="https://github.com/seiedh51214-creator/PlayHub/releases/latest/download/PlayHub.apk">دانلود مستقیم اپلیکیشن اندروید (APK)</a>
-        <p class="hint">این نسخه آزمایشی است؛ فایل را فقط روی دستگاهی نصب کن که اجازه نصب برنامه از منبع انتخابی را دارد.</p>
+        <div class="download-mark" aria-hidden="true"><span>P</span><b>PlayHub</b><small>ANDROID APP</small></div>
       </section>
-      <div id="profileDrawer" class="drawer-backdrop hidden" aria-hidden="true">
-        <aside class="profile-drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
-          <div class="drawer-head"><div><span class="eyebrow">حساب PlayHub</span><h2 id="drawerTitle">پروفایل و دوستان</h2></div><button id="closeProfileDrawer" class="icon-button" aria-label="بستن">×</button></div>
-          <section class="drawer-section progression-panel">
-            <div class="drawer-section-title"><h3>پیشرفت و رتبه</h3><span class="tag">بدون شرط و کسر امتیاز</span></div>
-            <div id="progressSummary" class="progress-summary"><strong>در حال دریافت امتیازها...</strong></div>
-            <div id="progressBadges" class="progress-badges"></div>
-            <button id="leaderboardBtn" class="button ghost">مشاهده جدول رتبه‌بندی</button>
-            <div id="leaderboardList" class="leaderboard-list hidden"></div>
-          </section>
-          <section class="drawer-profile">
-            <div class="profile-avatar-large" id="drawerAvatar">P</div>
-            <div class="drawer-profile-summary"><strong id="drawerDisplayName">بازیکن PlayHub</strong><span id="drawerUsername">@username</span><p id="drawerBio">هنوز بیوگرافی ثبت نشده است.</p></div>
-          </section>
-          <details class="drawer-section" open><summary>ویرایش پروفایل</summary>
-            <div class="profile-grid">
-              <label class="field"><span>نام نمایشی</span><input id="profileDisplayName" maxlength="24" placeholder="نامی که دوستانت می‌بینند"></label>
-              <label class="field"><span>نام کاربری یکتا</span><input id="profileUsername" maxlength="20" placeholder="مثلاً player_01" dir="ltr" autocomplete="off"></label>
-              <label class="field profile-bio"><span>بیوگرافی (حداکثر ۱۶۰ نویسه)</span><textarea id="profileBio" maxlength="160" rows="3" placeholder="چند کلمه درباره خودت بنویس..."></textarea></label>
-            </div>
-            <div class="profile-footer"><p id="profileStatus" class="hint">نام کاربری فقط با حروف انگلیسی، عدد و زیرخط نوشته می‌شود.</p><button id="saveProfileBtn" class="button primary">ذخیره پروفایل</button></div>
-          </details>
-          <section class="drawer-section">
-            <div class="drawer-section-title"><h3>دوستان</h3><span id="friendsCount" class="tag">۰ دوست</span></div>
-            <div class="friend-search-row"><input id="friendUsernameInput" placeholder="نام کاربری دوست، بدون @" dir="ltr" maxlength="20"><button id="sendFriendRequestBtn" class="button primary">افزودن</button></div>
-            <p id="friendsStatus" class="hint">برای پیدا کردن بازیکن، نام کاربری او را وارد کن.</p>
-            <h4>درخواست‌های دریافتی</h4><div id="incomingRequests" class="social-list"><div class="empty">درخواستی وجود ندارد.</div></div>
-            <h4>فهرست دوستان</h4><div id="friendsList" class="social-list"><div class="empty">هنوز دوستی اضافه نکرده‌ای.</div></div>
-          </section>
-          <section class="drawer-section"><button id="logoutBtn" class="button danger" type="button">خروج از حساب کاربری</button></section>
-          <section class="drawer-section message-section">
-            <div class="drawer-section-title"><h3>پیام‌ها</h3><span id="chatWithLabel" class="tag">یک دوست را انتخاب کن</span></div>
-            <div id="messageList" class="message-list"><div class="empty">برای شروع گفتگو، یکی از دوستانت را انتخاب کن.</div></div>
-            <form id="messageForm" class="message-compose"><input id="messageInput" maxlength="1000" placeholder="پیام بنویس..." autocomplete="off" disabled><button class="button secondary" type="submit" disabled id="sendMessageBtn">ارسال</button></form>
-          </section>
-        </aside>
-      </div>
-      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+      <section class="portal-panels">
+        <a class="portal-panel-card" href="./account.html"><span class="portal-panel-icon">♙</span><div><h3>پنل کاربران</h3><p>ورود با تلگرام، اطلاعات حساب و راهنمای استفاده.</p></div><span class="portal-arrow">←</span></a>
+        <a class="portal-panel-card" href="./admin.html"><span class="portal-panel-icon admin-icon">⚙</span><div><h3>ورود مدیران</h3><p>ورود امن مدیران و مدیریت خدمات PlayHub.</p></div><span class="portal-arrow">←</span></a>
+      </section>
+
+      <section id="support" class="panel support-panel">
+        <div><span class="eyebrow">همراهی و پشتیبانی</span><h2>به کمک نیاز داری؟</h2><p class="hint">برای گزارش مشکل، پیشنهاد یا مشاهده تغییرات، از مخزن رسمی پروژه استفاده کن.</p></div>
+        <div class="support-links"><a class="button secondary" href="https://github.com/seiedh51214-creator/PlayHub/issues/new/choose">ثبت درخواست پشتیبانی</a><a class="button ghost" href="https://github.com/seiedh51214-creator/PlayHub">مخزن پروژه</a></div>
+      </section>
     </main>
-    <footer><span>PlayHub</span><span>نسخه آزمایشی آنلاین</span></footer>
+    <footer><span>PlayHub</span><span>بازی در اپلیکیشن · پشتیبانی در وب‌سایت</span></footer>
   </div>
-  <script type="module" src="./game-3d.js?v=game-3d-20261222-3"></script>
-  <script src="./game-ui.js?v=game-ui-20261222-2" defer></script>
-  <script src="./app.js?v=app-20261222-3" defer></script>
 </body>
 </html>

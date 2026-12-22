@@ -1,0 +1,28 @@
+name: PlayHub Production Admin Smoke
+
+on:
+  push:
+    branches: [feature/app-first-portal-panels-3d]
+    paths:
+      - "scripts/production-admin-smoke.mjs"
+      - ".github/workflows/production-admin-smoke.yml"
+      - "worker/production/**"
+      - "web/admin.js"
+      - "web/account.js"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  production-admin-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify production admin authorization and user support routes
+        env:
+          PRODUCTION_API_URL: https://playhub-api.seiedh51214.workers.dev
+        run: node scripts/production-admin-smoke.mjs

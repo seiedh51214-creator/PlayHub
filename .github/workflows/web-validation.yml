@@ -29,8 +29,14 @@ jobs:
           node --check web/app.js
           node --check web/game-ui.js
           node --input-type=module --check < web/game-3d.js
-      - name: Verify required UI hooks
+          node --check web/account.js
+          node --check web/admin.js
+      - name: Verify app-first portal routes
         run: |
-          grep -q 'id="profileDrawer"' web/index.html
-          grep -q 'id="gameBoard"' web/index.html
-          grep -q 'create-bot' web/index.html
+          grep -q 'id="download"' web/index.html
+          grep -q 'href="./account.html"' web/index.html
+          grep -q 'href="./admin.html"' web/index.html
+          grep -q 'id="profile"' web/account.html
+          grep -q 'id="adminApp"' web/admin.html
+          grep -q 'id="notificationsPanel"' web/account.html
+          ! grep -q 'id="gameBoard"' web/index.html

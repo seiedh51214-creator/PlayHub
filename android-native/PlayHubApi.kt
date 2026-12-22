@@ -13,7 +13,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-data class PlayHubUser(val id: String, val displayName: String, val provider: String = "guest")
+data class PlayHubUser(val id: String, val displayName: String, val provider: String = "guest", val username: String = "", val bio: String = "", val role: String = "user", val moderationStatus: String = "active")
 data class PlayHubSession(val user: PlayHubUser, val expiresInSeconds: Long)
 data class PlayHubBot(val id: String, val displayName: String, val accessToken: String)
 
@@ -53,7 +53,7 @@ object PlayHubApi {
     suspend fun me(context: Context): PlayHubUser {
         val result = execute(context, "$API_PREFIX/me", "GET", null, authenticated = true)
         val user = result.getJSONObject("user")
-        return PlayHubUser(user.getString("id"), user.optString("displayName", "کاربر PlayHub"), user.optString("provider", "guest"))
+        return PlayHubUser(user.getString("id"), user.optString("displayName", "کاربر PlayHub"), user.optString("provider", "guest"), user.optString("username", ""), user.optString("bio", ""), user.optString("role", "user"), user.optString("moderationStatus", "active"))
     }
 
     suspend fun telegramBotUrl(context: Context): String {
@@ -97,7 +97,7 @@ object PlayHubApi {
         require(token.length >= 32) { "سرور توکن نامعتبر برگرداند." }
         SecureTokenStore.save(context.applicationContext, token)
         return PlayHubSession(
-            PlayHubUser(userJson.getString("id"), userJson.optString("displayName", "کاربر PlayHub"), "telegram"),
+            PlayHubUser(userJson.getString("id"), userJson.optString("displayName", "کاربر PlayHub"), "telegram", role = userJson.optString("role", "user"), moderationStatus = userJson.optString("moderationStatus", "active")),
             result.optLong("expiresIn", 0L)
         )
     }
@@ -160,6 +160,15 @@ object PlayHubApi {
         val result = execute(context, "$API_PREFIX/rooms/$roomId/ticket", "POST", JSONObject(), true)
         return openSocket(result.getString("websocketUrl"), listener)
     }
+
+    suspend fun getNotifications(context: Context): JSONObject =
+        execute(context, "$API_PREFIX/notifications", "GET", null, authenticated = true)
+
+    suspend fun markNotificationRead(context: Context, notificationId: String): JSONObject =
+        execute(context, "$API_PREFIX/notifications/read", "POST", JSONObject().put("notificationId", notificationId), authenticated = true)
+
+    suspend fun submitSupportRequest(context: Context, subject: String, body: String): JSONObject =
+        execute(context, "$API_PREFIX/support", "POST", JSONObject().put("subject", subject).put("body", body), authenticated = true)
 
     suspend fun getProgression(context: Context): JSONObject =
         progressionRequest(context, "/api/progression", "GET", null)

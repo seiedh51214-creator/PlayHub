@@ -1,0 +1,21 @@
+(() => {
+const API="https://playhub-api.seiedh51214.workers.dev/api/v1";
+const $=id=>document.getElementById(id);
+let token=localStorage.getItem("playhub_token")||"";
+async function request(path,method="GET",body){const r=await fetch(API+path,{method,headers:{"Accept":"application/json","Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||"ارتباط با سرور ناموفق بود.");return data;}
+function status(message){$("status").textContent=message;}
+function setLoggedIn(user){$("profile").classList.remove("hidden");$("adminLink").classList.toggle("hidden",user.role!=="admin");$("notificationsPanel").classList.remove("hidden");$("supportPanel").classList.remove("hidden");$("displayName").textContent=user.displayName||"بازیکن PlayHub";$("username").textContent=user.username?"@"+user.username:"نام کاربری ثبت نشده";$("bio").textContent=user.bio||"هنوز بیوگرافی ثبت نشده است.";$("request").disabled=true;$("verify").disabled=true;$("phone").disabled=true;$("code").disabled=true;status("با موفقیت وارد حساب شدی.");loadNotifications();loadMySupport();}
+
+function escapeHTML(value){return String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+async function loadNotifications(){try{const d=await request("/notifications");const rows=d.notifications||[];$("notificationsList").innerHTML=rows.map(n=>'<article class="admin-item"><div class="admin-item-head"><strong>'+escapeHTML(n.title)+'</strong><span class="tag">'+(n.is_read?'خوانده‌شده':'جدید')+'</span></div><p class="admin-body">'+escapeHTML(n.body)+'</p><div class="admin-item-head"><small>'+escapeHTML(n.created_at)+'</small>'+(n.is_read?'':'<button class="button ghost" data-read-notice="'+escapeHTML(n.id)+'">خواندم</button>')+'</div></article>').join("")||'<p class="hint">هنوز پیامی دریافت نکرده‌ای.</p>';}catch(e){$("notificationsList").textContent=e.message;}}
+async function loadMySupport(){try{const d=await request("/support/mine");const rows=d.requests||[];$("mySupportList").innerHTML=rows.map(r=>'<article class="admin-item"><div class="admin-item-head"><strong>'+escapeHTML(r.subject)+'</strong><span class="tag">'+escapeHTML(r.status)+'</span></div><p class="admin-body">'+escapeHTML(r.body)+'</p>'+(r.admin_reply?'<p class="admin-reply"><strong>پاسخ پشتیبانی:</strong> '+escapeHTML(r.admin_reply)+'</p>':'')+'</article>').join("")||'<p class="hint">هنوز درخواستی ثبت نکرده‌ای.</p>';}catch(e){$("mySupportList").textContent=e.message;}}
+$("refreshNotifications").addEventListener("click",loadNotifications);
+$("supportForm").addEventListener("submit",async e=>{e.preventDefault();try{await request("/support","POST",{subject:$("supportSubject").value,body:$("supportBody").value});$("supportForm").reset();$("supportStatus").textContent="درخواستت با موفقیت ثبت شد.";await loadMySupport();}catch(err){$("supportStatus").textContent=err.message;}});
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-read-notice]");if(!b)return;try{await request("/notifications/read","POST",{notificationId:b.dataset.readNotice});await loadNotifications();}catch(err){status(err.message);}});
+
+async function load(){if(!token)return;try{const data=await request("/me");setLoggedIn(data.user);}catch(_){token="";localStorage.removeItem("playhub_token");}}
+$("request").addEventListener("click",async()=>{try{const phone=$("phone").value.trim();const data=await request("/auth/telegram/request","POST",{phone});$("bot").href=data.botUrl;$("bot").classList.remove("hidden");status("حالا ربات تلگرام را باز کن و درخواست ورود را تأیید کن.");}catch(e){status(e.message);}});
+$("verify").addEventListener("click",async()=>{try{const data=await request("/auth/telegram/verify","POST",{code:$("code").value.trim()});token=data.accessToken;localStorage.setItem("playhub_token",token);setLoggedIn(data.user);}catch(e){status(e.message);}});
+$("logout").addEventListener("click",()=>{token="";localStorage.removeItem("playhub_token");location.reload();});
+load();
+})();

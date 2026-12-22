@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -412,7 +413,7 @@ private fun PlayHubApp() {
             // Keep only the two game engines currently supported by the backend.
         }
         val appPrefs = context.getSharedPreferences("playhub_app_state", android.content.Context.MODE_PRIVATE)
-        val authSchema = "2026.12.21.2"
+        val authSchema = "2026.12.22.1"
         if (appPrefs.getString("auth_schema_version", null) != authSchema) {
             PlayHubApi.clearSession(context)
             appPrefs.edit().putString("auth_schema_version", authSchema).apply()
@@ -867,6 +868,12 @@ private fun ProfileScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
+    var notifications by remember(user?.id) { mutableStateOf<JSONArray?>(null) }
+    var showNotifications by remember { mutableStateOf(false) }
+    var showSupport by remember { mutableStateOf(false) }
+    var supportSubject by remember { mutableStateOf("") }
+    var supportBody by remember { mutableStateOf("") }
     var displayName by remember(user) { mutableStateOf(user?.displayName.orEmpty()) }
     var username by remember(user) { mutableStateOf(user?.username.orEmpty()) }
     var bio by remember(user) { mutableStateOf(user?.bio.orEmpty()) }
@@ -879,7 +886,8 @@ private fun ProfileScreen(
     LaunchedEffect(user?.id) {
         if (user != null) {
             try { progression = PlayHubApi.getProgression(context) } catch (_: Exception) { progression = null }
-        } else progression = null
+            try { notifications = PlayHubApi.getNotifications(context).optJSONArray("notifications") ?: JSONArray() } catch (_: Exception) { notifications = JSONArray() }
+        } else { progression = null; notifications = null }
     }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) scope.launch {
@@ -898,6 +906,70 @@ private fun ProfileScreen(
             else { avatarPath = result; status = "عکس پروفایل روی همین دستگاه ذخیره شد." }
             busy = false
         }
+    }
+
+    if (showNotifications) {
+        val rows = notifications ?: JSONArray()
+        AlertDialog(
+            onDismissRequest = { showNotifications = false },
+            containerColor = Panel,
+            title = { Text("اعلان‌ها و پیام‌های PlayHub", color = TextMain, fontWeight = FontWeight.Black) },
+            text = {
+                Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    if (rows.length() == 0) Text("هنوز پیامی دریافت نکرده‌ای.", color = TextMuted)
+                    (0 until rows.length()).forEach { i ->
+                        val item = rows.optJSONObject(i) ?: JSONObject()
+                        Card(colors = CardDefaults.cardColors(containerColor = PanelSoft), shape = RoundedCornerShape(12.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(item.optString("title"), color = TextMain, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text(if (item.optInt("is_read") == 1) "خوانده‌شده" else "جدید", color = Teal, fontSize = 9.sp)
+                                }
+                                Text(item.optString("body"), color = TextMuted, fontSize = 11.sp, lineHeight = 17.sp)
+                                if (item.optInt("is_read") == 0) TextButton(onClick = {
+                                    scope.launch {
+                                        try {
+                                            PlayHubApi.markNotificationRead(context, item.optString("id"))
+                                            notifications = PlayHubApi.getNotifications(context).optJSONArray("notifications") ?: JSONArray()
+                                        } catch (e: Exception) { status = e.message ?: "ثبت وضعیت پیام ناموفق بود." }
+                                    }
+                                }) { Text("خواندم") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showNotifications = false }) { Text("بستن") } }
+        )
+    }
+
+    if (showSupport) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) showSupport = false },
+            containerColor = Panel,
+            title = { Text("درخواست پشتیبانی", color = TextMain, fontWeight = FontWeight.Black) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    OutlinedTextField(supportSubject, { supportSubject = it.take(120) }, label = { Text("موضوع") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(supportBody, { supportBody = it.take(3000) }, label = { Text("توضیحات") }, minLines = 4, modifier = Modifier.fillMaxWidth())
+                    Text("درخواست به‌صورت مستقیم برای تیم PlayHub ثبت می‌شود.", color = TextMuted, fontSize = 10.sp)
+                }
+            },
+            confirmButton = {
+                Button(enabled = !busy && supportSubject.isNotBlank() && supportBody.isNotBlank(), onClick = {
+                    scope.launch {
+                        busy = true
+                        try {
+                            PlayHubApi.submitSupportRequest(context, supportSubject.trim(), supportBody.trim())
+                            supportSubject = ""; supportBody = ""; showSupport = false
+                            status = "درخواست پشتیبانی ثبت شد."
+                        } catch (e: Exception) { status = e.message ?: "ثبت درخواست ناموفق بود." }
+                        finally { busy = false }
+                    }
+                }) { Text(if (busy) "در حال ارسال..." else "ارسال درخواست") }
+            },
+            dismissButton = { TextButton(onClick = { showSupport = false }, enabled = !busy) { Text("انصراف") } }
+        )
     }
 
     if (showLeaderboard) {
@@ -1018,6 +1090,16 @@ private fun ProfileScreen(
             Button(onClick = onSocial, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = PanelSoft)) {
                 Text("مدیریت دوستان و پیام‌ها")
             }
+            OutlinedButton(onClick = { showNotifications = true }, modifier = Modifier.fillMaxWidth()) { Text("اعلان‌ها و پیام‌های PlayHub") }
+            OutlinedButton(onClick = { showSupport = true }, modifier = Modifier.fillMaxWidth()) { Text("ارسال درخواست پشتیبانی") }
+            if (user.role == "admin") {
+                Button(onClick = {
+                    try { uriHandler.openUri("https://seiedh51214-creator.github.io/PlayHub/admin.html") }
+                    catch (_: Exception) { status = "بازکردن پنل مدیریت ناموفق بود." }
+                }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Violet)) {
+                    Text("ورود به پنل مدیریت")
+                }
+            }
             OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) { Text("خروج از حساب") }
         }
         Text("عکس فعلاً به‌صورت محلی روی این دستگاه ذخیره می‌شود؛ برای نمایش یکسان در سایت و گوشی‌های دیگر، اتصال ذخیره‌سازی ابری R2 و API تصویر هنوز باید اضافه شود.", color = TextMuted, fontSize = 10.sp, lineHeight = 17.sp)
@@ -1127,6 +1209,7 @@ private fun RoomScreen(
     onSendChat: () -> Unit, onReaction: (String) -> Unit, onAction: (JSONObject) -> Unit,
     onBack: () -> Unit, onRetry: () -> Unit, onLeave: () -> Unit, onCopy: () -> Unit
 ) {
+    var threeDimensional by remember { mutableStateOf(true) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(Night).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = TextMain) }
@@ -1134,6 +1217,7 @@ private fun RoomScreen(
                 Text(if (gameType == "uno") "اتاق اونو" else "اتاق شطرنج", color = TextMain, fontWeight = FontWeight.Black, fontSize = 16.sp)
                 Text(status, color = Teal, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            TextButton(onClick = { threeDimensional = !threeDimensional }) { Text(if (threeDimensional) "سه‌بعدی" else "دوبعدی", color = if (threeDimensional) Teal else Violet, fontSize = 10.sp) }
             IconButton(onClick = onCopy) { Icon(Icons.Default.ContentCopy, null, tint = Violet) }
             TextButton(onClick = onLeave) { Text("خروج", color = Amber, fontSize = 11.sp) }
         }
@@ -1206,7 +1290,7 @@ private fun RoomScreen(
             }
         } else {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (gameType == "uno") UnoBoard(gameState, userId, onAction) else ChessBoard(gameState, userId, onAction)
+                if (gameType == "uno") UnoBoard(gameState, userId, onAction, threeDimensional) else ChessBoard(gameState, userId, onAction, threeDimensional)
             }
         }
         Column(Modifier.fillMaxWidth().background(Panel).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -1238,7 +1322,7 @@ private fun RoomScreen(
 }
 
 @Composable
-private fun UnoBoard(state: JSONObject, userId: String, onAction: (JSONObject) -> Unit) {
+private fun UnoBoard(state: JSONObject, userId: String, onAction: (JSONObject) -> Unit, threeDimensional: Boolean) {
     var pending by remember { mutableStateOf<Pair<String, Int>?>(null) }
     val hand = state.optJSONArray("hand") ?: JSONArray()
     val legal = state.optJSONArray("legalMoves") ?: JSONArray()
@@ -1271,7 +1355,11 @@ private fun UnoBoard(state: JSONObject, userId: String, onAction: (JSONObject) -
                 if (state.optString("unoPending").isNotBlank()) Text("یکی از بازیکنان باید UNO را اعلام کند.", color = Amber, fontSize = 10.sp)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().graphicsLayer {
+            rotationX = if (threeDimensional) 10f else 0f
+            cameraDistance = 26f * density
+            shadowElevation = if (threeDimensional) 18f else 0f
+        }.clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(Color(0xFF263B54), Color(0xFF111C2E)))).padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("کارت روی زمین", color = TextMuted, fontSize = 9.sp)
                 UnoCard(top, Modifier.width(82.dp).height(120.dp))
@@ -1288,7 +1376,11 @@ private fun UnoBoard(state: JSONObject, userId: String, onAction: (JSONObject) -
             items((0 until hand.length()).toList()) { index ->
                 val card = hand.optJSONObject(index)
                 val canPlay = isLegalPlay(index)
-                Box(Modifier.alpha(if (canPlay) 1f else .45f).clickable(enabled = canPlay && winner.isBlank()) {
+                Box(Modifier.alpha(if (canPlay) 1f else .45f).graphicsLayer {
+                    rotationX = if (threeDimensional) 8f else 0f
+                    cameraDistance = 30f * density
+                    shadowElevation = if (threeDimensional && canPlay) 12f else 0f
+                }.clickable(enabled = canPlay && winner.isBlank()) {
                     val type = card?.optString("type").orEmpty()
                     if (type == "wild" || type == "wild4") pending = "play" to index
                     else onAction(JSONObject().put("type", "play").put("index", index))
@@ -1376,7 +1468,7 @@ private fun unoColorName(color: String): String = when (color) {
 }
 
 @Composable
-private fun ChessBoard(state: JSONObject, userId: String, onAction: (JSONObject) -> Unit) {
+private fun ChessBoard(state: JSONObject, userId: String, onAction: (JSONObject) -> Unit, threeDimensional: Boolean) {
     var selected by remember { mutableStateOf<String?>(null) }
     val players = state.optJSONArray("players") ?: JSONArray()
     val myIndex = (0 until players.length()).indexOfFirst { players.optString(it) == userId }
@@ -1394,7 +1486,11 @@ private fun ChessBoard(state: JSONObject, userId: String, onAction: (JSONObject)
                 Text(if (turn == "w") "مهره سفید" else "مهره سیاه", color = TextMuted, fontSize = 10.sp)
             }
         }
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(2.dp, Line, RoundedCornerShape(10.dp))) {
+        Column(Modifier.fillMaxWidth().graphicsLayer {
+            rotationX = if (threeDimensional) 13f else 0f
+            cameraDistance = 22f * density
+            shadowElevation = if (threeDimensional) 22f else 0f
+        }.clip(RoundedCornerShape(10.dp)).border(2.dp, Line, RoundedCornerShape(10.dp))) {
             for (visualRow in 0..7) {
                 Row(Modifier.fillMaxWidth()) {
                     for (visualCol in 0..7) {
