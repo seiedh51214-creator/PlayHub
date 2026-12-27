@@ -3,6 +3,7 @@ import logging
 import os
 import re
 import tempfile
+import secrets
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -22,6 +23,7 @@ if not TOKEN:
     raise RuntimeError("TELEGRAM_BOT_TOKEN is missing; set it in the host secret manager.")
 
 dp = Dispatcher()
+PENDING_URLS = {}
 URL_RE = re.compile(r"https?://[^\s<>]+")
 
 def is_youtube_url(value: str) -> bool:
@@ -85,9 +87,11 @@ async def handle_url(message: Message):
             return
         title = (info.get("title") or "بدون عنوان")[:180]
         duration_text = f"{duration // 60}:{duration % 60:02d}" if duration else "نامشخص"
+        key = secrets.token_urlsafe(6)
+        PENDING_URLS[key] = url
         keyboard = InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="🎬 دریافت ویدئو", callback_data=f"get:v:{url}"),
-            InlineKeyboardButton(text="🎵 دریافت صدا", callback_data=f"get:a:{url}")
+            InlineKeyboardButton(text="🎬 دریافت ویدئو", callback_data=f"get:v:{key}"),
+            InlineKeyboardButton(text="🎵 دریافت صدا", callback_data=f"get:a:{key}")
         ]])
         await status.edit_text(f"<b>{title}</b>\nمدت: {duration_text}\n\nفرمت را انتخاب کن:", reply_markup=keyboard, parse_mode="HTML")
     except asyncio.TimeoutError:
@@ -99,7 +103,8 @@ async def handle_url(message: Message):
 @dp.callback_query(F.data.startswith("get:"))
 async def get_media(callback: CallbackQuery, bot: Bot):
     await callback.answer()
-    _, mode, url = callback.data.split(":", 2)
+    _, mode, key = callback.data.split(":", 2)
+    url = PENDING_URLS.get(key, "")
     if not is_youtube_url(url):
         await callback.message.answer("لینک معتبر نیست.")
         return
